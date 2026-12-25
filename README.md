@@ -11,7 +11,7 @@ A data-driven football prediction platform. The product rule is simple: **one be
 - SportAPI detail fan-out (H2H, team profiles and per-match detail requests) is intentionally not used by the scheduled job.
 - No Sportmonks adapter or runtime integration is present.
 - Snapshot hashes prevent identical provider payloads from being inserted repeatedly.
-- The scheduled sync runs every 15 minutes and is designed around a fixed, bounded request budget.
+- The scheduled sync runs every 30 minutes and uses a bounded request budget.
 
 ## Local development
 
