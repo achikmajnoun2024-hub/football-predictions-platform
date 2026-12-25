@@ -55,7 +55,7 @@ async function loadMatches(){
       return;
     }
     target.innerHTML = result.matches.map((m) => {
-      const prediction = Array.isArray(m.predictions) ? m.predictions[0] : null;
+      const prediction = Array.isArray(m.predictions) ? m.predictions[0] : m.predictions;
       const competition = m.competition?.name || "Compétition";
       const home = m.home_team?.name || "Équipe domicile";
       const away = m.away_team?.name || "Équipe extérieur";
