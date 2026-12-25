@@ -2,14 +2,16 @@
 
 A data-driven football prediction platform. The product rule is simple: **one best-supported prediction per match**, published before kickoff and frozen once the match starts.
 
-## Current status
+## Current implementation
 
-This repository contains the first project foundation:
-- Cloudflare Worker entry point and responsive landing page.
-- TypeScript configuration and Wrangler setup.
-- Initial prediction domain model with audit fields.
-- PostgreSQL schema for competitions, teams, matches, provider snapshots and immutable prediction records.
-- Architecture notes documenting the product rules and next stages.
+- Cloudflare Worker serves the public website and API.
+- Supabase PostgreSQL stores competitions, teams, matches and source snapshots.
+- `football-data.org` is the canonical fixture source: its match IDs, team IDs, competition IDs, kickoff times, statuses and scores define the platform's primary records.
+- SportAPI.ai is a secondary source. Its fixture lists are matched to canonical fixtures only when normalized home/away names and kickoff time identify one unambiguous match. Secondary records are stored as source snapshots and do not overwrite primary fixture fields.
+- SportAPI detail fan-out (H2H, team profiles and per-match detail requests) is intentionally not used by the scheduled job.
+- No Sportmonks adapter or runtime integration is present.
+- Snapshot hashes prevent identical provider payloads from being inserted repeatedly.
+- The scheduled sync runs every 15 minutes and is designed around a fixed, bounded request budget.
 
 ## Local development
 
@@ -17,6 +19,7 @@ Requirements: Node.js 20+.
 
 ```bash
 npm install
+npm run typecheck
 npm run dev
 ```
 
@@ -24,38 +27,24 @@ Health endpoint: `/api/health`.
 
 ## Configuration
 
-Provider API keys must be stored as Cloudflare Worker secrets (for example with `wrangler secret put PROVIDER_API_KEY`). Never commit real credentials or expose them in browser code.
+Store credentials only as Cloudflare Worker secrets:
+
+- `SUPABASE_URL`
+- `SUPABASE_PUBLISHABLE_KEY` (public read API key used by the Worker endpoint)
+- `SUPABASE_SERVICE_ROLE_KEY` (server-side ingestion only; never expose it)
+- `FOOTBALL_DATA_API_KEY`
+- `SPORTAPI_API_KEY` (optional secondary provider)
+
+Do not add provider keys to GitHub, browser code, HTML, or chat messages.
 
 ## Product rules
 
-- Daily fixtures use the `Africa/Algiers` calendar date.
-- Keep all matches from today visible, including finished matches, until the local date changes.
+- Display fixtures for today and tomorrow using `Africa/Algiers`.
+- Keep the primary provider's fixture identity stable.
 - Publish predictions before kickoff only; freeze the original prediction at kickoff.
 - Show one selected market per match; exclude corners and cards.
 - Treat predictions as probabilities, never guarantees.
-- Use centralized ingestion, shared caching and quota-aware provider scheduling.
+- Do not fabricate a prediction when data is insufficient.
+- Centralize provider requests in the scheduled Worker; visitors read Supabase data only.
 
-See [docs/architecture.md](docs/architecture.md) and [db/schema.sql](db/schema.sql).
-
-
-## Supabase connection
-
-The Worker reads public match and prediction data from Supabase through the REST Data API.
-The database keeps row-level security enabled; browser clients cannot write to any table.
-
-Before deploying the Worker, configure these Worker secrets from a trusted terminal:
-
-```bash
-npx wrangler secret put SUPABASE_URL
-npx wrangler secret put SUPABASE_PUBLISHABLE_KEY
-```
-
-Enter the project API URL and the project's publishable key when prompted. Do not use a Supabase secret/service-role key here. Then deploy:
-
-```bash
-npx wrangler deploy
-```
-
-The `/api/matches/today` endpoint requests only the current Algeria calendar day (`Africa/Algiers`) and returns all matches for that day, including scheduled, live, and finished matches. Responses use short-lived cache headers to reduce repeated database reads.
-
-The application code is in `src/index.ts`. The database schema and public read policies are in `db/schema.sql`.
+See [docs/architecture.md](docs/architecture.md), [docs/data-sources.md](docs/data-sources.md), and [db/schema.sql](db/schema.sql).
