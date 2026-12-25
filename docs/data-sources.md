@@ -13,6 +13,6 @@ No provider is activated by default. Add an adapter only after checking its curr
 - Never let each browser visitor trigger a provider request.
 
 ## Initial candidate providers
-Evaluate the user's existing accounts for football-data.org, Sportmonks and SportAPI/SportAPI.ai. Confirm exact product/API host, plan limits and commercial terms before enabling any adapter. API-Football is a candidate only if an account and usable key are confirmed.
+Evaluate the user's existing accounts for football-data.org and SportAPI/SportAPI.ai. Confirm exact product/API host, plan limits and commercial terms before enabling any adapter. API-Football is a candidate only if an account and usable key are confirmed.
 
 Do not assume that a free plan permits a commercial public website. Keep provider-specific code isolated so sources can be replaced without changing the prediction engine.
