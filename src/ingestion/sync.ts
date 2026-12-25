@@ -1,5 +1,6 @@
 import { algeriaDateKey } from "../domain/daily-fixtures";
 import { fetchFootballDataFixtures } from "../providers/football-data";
+import { fetchSportApiFixtures } from "../providers/sportapi";
 
 export interface SyncEnv {
   SUPABASE_URL?: string;
@@ -44,6 +45,103 @@ async function insertSnapshots(env: SyncEnv, rows: unknown[]): Promise<void> {
   }
 }
 
+
+function normalizeTeamName(value: string): string {
+  return value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase()
+    .replace(/\\b(fc|cf|afc|sc|ac|club)\\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+async function syncSportApiSupplement(
+  env: SyncEnv,
+  dates: string[],
+  footballDataFixtures: Awaited<ReturnType<typeof fetchFootballDataFixtures>>["fixtures"],
+  capturedAt: string
+): Promise<{ fetchedDates: number; matchedFixtures: number; skippedDates: number }> {
+  if (!env.SPORTAPI_API_KEY) return { fetchedDates: 0, matchedFixtures: 0, skippedDates: dates.length };
+
+  const stateUrl = new URL("/rest/v1/provider_sync_state", env.SUPABASE_URL);
+  stateUrl.searchParams.set("select", "id,synced_at");
+  stateUrl.searchParams.set("id", `in.(${dates.map((d) => `sportapi-fixtures-${d}`).join(",")})`);
+  const stateResponse = await fetch(stateUrl.toString(), {
+    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY!, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` }
+  });
+  if (!stateResponse.ok) {
+    throw new Error("SportAPI sync-state table is unavailable. Apply db/migrations/20261225_sportapi_sync_state.sql first.");
+  }
+  const stateRows = await stateResponse.json() as Array<{ id: string; synced_at: string }>;
+  const recent = new Set(stateRows.filter((row) =>
+    Date.now() - Date.parse(row.synced_at) < 20 * 60 * 60 * 1000
+  ).map((row) => row.id));
+
+  let fetchedDates = 0;
+  let matchedFixtures = 0;
+  let skippedDates = 0;
+
+  for (const date of dates) {
+    const stateId = `sportapi-fixtures-${date}`;
+    if (recent.has(stateId)) {
+      skippedDates++;
+      continue;
+    }
+
+    const result = await fetchSportApiFixtures(date, env.SPORTAPI_API_KEY);
+    fetchedDates++;
+    const sportSnapshots: Array<Record<string, unknown>> = [];
+
+    for (const sportFixture of result.fixtures) {
+      const home = normalizeTeamName(sportFixture.homeTeamName);
+      const away = normalizeTeamName(sportFixture.awayTeamName);
+      const kickoff = Date.parse(sportFixture.kickoffAt);
+      const candidates = footballDataFixtures
+        .filter((fixture) =>
+          normalizeTeamName(fixture.homeTeamName) === home &&
+          normalizeTeamName(fixture.awayTeamName) === away &&
+          Math.abs(Date.parse(fixture.kickoffAt) - kickoff) <= 4 * 60 * 60 * 1000
+        )
+        .sort((a, b) =>
+          Math.abs(Date.parse(a.kickoffAt) - kickoff) - Math.abs(Date.parse(b.kickoffAt) - kickoff)
+        );
+
+      if (!candidates.length) continue;
+      const bestDelta = Math.abs(Date.parse(candidates[0].kickoffAt) - kickoff);
+      const secondDelta = candidates[1] ? Math.abs(Date.parse(candidates[1].kickoffAt) - kickoff) : Infinity;
+      if (secondDelta - bestDelta < 5 * 60 * 1000) continue;
+
+      const matched = candidates[0];
+      const payload = {
+        provider: "sportapi",
+        providerMatchId: sportFixture.providerMatchId,
+        fixture: sportFixture,
+        matchedBy: "normalized-home-away-teams-and-kickoff"
+      };
+      sportSnapshots.push({
+        match_id: `football-data:${matched.providerMatchId}`,
+        provider: "sportapi",
+        captured_at: capturedAt,
+        payload,
+        payload_hash: await sha256(JSON.stringify(payload))
+      });
+    }
+
+    await insertSnapshots(env, sportSnapshots);
+    matchedFixtures += sportSnapshots.length;
+
+    await upsert(env, "provider_sync_state", [{
+      id: stateId,
+      synced_at: capturedAt,
+      details: {
+        provider: "sportapi",
+        requestedDate: date,
+        received: result.fixtures.length,
+        matched: sportSnapshots.length
+      }
+    }]);
+  }
+
+  return { fetchedDates, matchedFixtures, skippedDates };
+}
+
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -62,6 +160,9 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   normalized: number;
   rejected: number;
   saved: number;
+  sportApiFetchedDates: number;
+  sportApiMatchedFixtures: number;
+  sportApiSkippedDates: number;
 }> {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.FOOTBALL_DATA_API_KEY) {
     throw new Error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or FOOTBALL_DATA_API_KEY Worker secrets.");
@@ -113,12 +214,26 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   }));
   await insertSnapshots(env, snapshots);
 
+  let sportApi = { fetchedDates: 0, matchedFixtures: 0, skippedDates: 0 };
+  if (env.SPORTAPI_API_KEY) {
+    try {
+      sportApi = await syncSportApiSupplement(env, [date, tomorrow], fixtures, fetchedAt);
+    } catch (error) {
+      console.error("SportAPI supplemental sync failed; football-data fixtures remain available.", {
+        message: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+
   return {
     date,
     tomorrow,
     rawReceived: results.reduce((sum, result) => sum + (result.rawFixtureCount ?? result.fixtures.length), 0),
     normalized: fixtures.length,
     rejected: results.reduce((sum, result) => sum + (result.rejectedFixtureCount ?? 0), 0),
-    saved: matches.length
+    saved: matches.length,
+    sportApiFetchedDates: sportApi.fetchedDates,
+    sportApiMatchedFixtures: sportApi.matchedFixtures,
+    sportApiSkippedDates: sportApi.skippedDates
   };
 }
