@@ -48,14 +48,32 @@ async function sha256(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; rawReceived: number; normalized: number; rejected: number; saved: number }> {
+function addDays(date: string, amount: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const value = new Date(Date.UTC(year, month - 1, day + amount));
+  return [value.getUTCFullYear(), String(value.getUTCMonth() + 1).padStart(2, "0"), String(value.getUTCDate()).padStart(2, "0")].join("-");
+}
+
+export async function syncTodaysFixtures(env: SyncEnv): Promise<{
+  date: string;
+  tomorrow: string;
+  rawReceived: number;
+  normalized: number;
+  rejected: number;
+  saved: number;
+}> {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.FOOTBALL_DATA_API_KEY) {
     throw new Error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or FOOTBALL_DATA_API_KEY Worker secrets.");
   }
 
   const date = algeriaDateKey();
-  const result = await fetchFootballDataFixtures(date, env.FOOTBALL_DATA_API_KEY);
-  const fixtures = result.fixtures;
+  const tomorrow = addDays(date, 1);
+  const results = await Promise.all([
+    fetchFootballDataFixtures(date, env.FOOTBALL_DATA_API_KEY),
+    fetchFootballDataFixtures(tomorrow, env.FOOTBALL_DATA_API_KEY)
+  ]);
+  const fixtures = [...results[0].fixtures, ...results[1].fixtures];
+  const fetchedAt = new Date().toISOString();
 
   const competitions = [...new Map(fixtures.map((f) => [f.competitionId, {
     id: `football-data:${f.competitionId}`, name: f.competitionName,
@@ -78,7 +96,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; 
     status: f.status,
     home_score: f.homeScore ?? null,
     away_score: f.awayScore ?? null,
-    source_updated_at: f.updatedAt ?? result.fetchedAt
+    source_updated_at: f.updatedAt ?? fetchedAt
   }));
   await upsert(env, "matches", matches);
 
@@ -87,12 +105,19 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; 
     return {
       match_id: `football-data:${fixture.providerMatchId}`,
       provider: "football-data",
-      captured_at: result.fetchedAt,
+      captured_at: fetchedAt,
       payload: fixture,
       payload_hash: await sha256(payload)
     };
   }));
   await insertSnapshots(env, snapshots);
 
-  return { date, rawReceived: result.rawFixtureCount ?? fixtures.length, normalized: fixtures.length, rejected: result.rejectedFixtureCount ?? 0, saved: matches.length };
+  return {
+    date,
+    tomorrow,
+    rawReceived: results.reduce((sum, result) => sum + (result.rawFixtureCount ?? result.fixtures.length), 0),
+    normalized: fixtures.length,
+    rejected: results.reduce((sum, result) => sum + (result.rejectedFixtureCount ?? 0), 0),
+    saved: matches.length
+  };
 }
