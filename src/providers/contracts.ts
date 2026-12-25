@@ -19,6 +19,8 @@ export interface ProviderResult<T> {
   provider: string;
   fetchedAt: string;
   fixtures: T[];
+  rawFixtureCount?: number;
+  rejectedFixtureCount?: number;
   quota?: { remaining?: number; limit?: number; resetAt?: string };
 }
 
