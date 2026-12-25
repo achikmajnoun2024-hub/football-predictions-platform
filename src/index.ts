@@ -58,7 +58,7 @@ async function loadMatches(){
     if (!response.ok) throw new Error(result.error || "Erreur de connexion");
     badge.textContent = "● Base de données connectée";
     if (!result.matches || result.matches.length === 0) {
-      target.innerHTML = '<div class="empty">Aucune rencontre enregistrée pour aujourd\'hui ou demain.</div>';
+      target.innerHTML = "<div class='empty'>Aucune rencontre enregistrée pour aujourd'hui ou demain.</div>";
       return;
     }
     const localDate = (value) => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
