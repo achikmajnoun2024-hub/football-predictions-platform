@@ -147,13 +147,9 @@ async function getTodaysMatches(env: Env): Promise<Response> {
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // Keep the scheduled invocation within a conservative Cloudflare subrequest budget.
-    // Supplemental providers are temporarily paused here; primary fixtures remain synced.
-    const primaryOnlyEnv: Env = {
-      ...env,
-      SPORTAPI_API_KEY: undefined,
-    };
-    ctx.waitUntil(syncTodaysFixtures(primaryOnlyEnv).then((result) => {
+    // One bounded sync: one football-data request, two SportAPI fixture-list requests,
+    // and a small fixed number of batched Supabase requests. Sportmonks is not used.
+    ctx.waitUntil(syncTodaysFixtures(env).then((result) => {
       console.log("Daily fixtures sync completed", result);
     }).catch((error) => {
       console.error("Daily fixtures sync failed", {
