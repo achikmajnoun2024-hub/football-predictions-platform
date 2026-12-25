@@ -1,0 +1,100 @@
+import { algeriaDateKey } from "../domain/daily-fixtures";
+import { fetchSportApiFixtures } from "../providers/sportapi";
+
+export interface SyncEnv {
+  SUPABASE_URL?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  SPORTAPI_API_KEY?: string;
+}
+
+async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<void> {
+  if (!rows.length) return;
+  const url = new URL(`/rest/v1/${table}`, env.SUPABASE_URL);
+  url.searchParams.set("on_conflict", "id");
+  const response = await fetch(url.toString(), {
+    method: "POST",
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY!,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY!}`,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=minimal"
+    },
+    body: JSON.stringify(rows)
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Supabase upsert ${table} failed (${response.status}): ${detail.slice(0, 300)}`);
+  }
+}
+
+async function insertSnapshots(env: SyncEnv, rows: unknown[]): Promise<void> {
+  if (!rows.length) return;
+  const response = await fetch(new URL("/rest/v1/data_snapshots", env.SUPABASE_URL), {
+    method: "POST",
+    headers: {
+      apikey: env.SUPABASE_SERVICE_ROLE_KEY!,
+      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY!}`,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal"
+    },
+    body: JSON.stringify(rows)
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Supabase snapshot insert failed (${response.status}): ${detail.slice(0, 300)}`);
+  }
+}
+
+async function sha256(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; received: number; saved: number }> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.SPORTAPI_API_KEY) {
+    throw new Error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or SPORTAPI_API_KEY Worker secrets.");
+  }
+
+  const date = algeriaDateKey();
+  const result = await fetchSportApiFixtures(date, env.SPORTAPI_API_KEY);
+  const fixtures = result.fixtures;
+
+  const competitions = [...new Map(fixtures.map((f) => [f.competitionId, {
+    id: `sportapi:${f.competitionId}`, name: f.competitionName,
+    country: f.country ?? null, tier: 3, active: true
+  }])).values()];
+  const teams = [...new Map(fixtures.flatMap((f) => [
+    [f.homeTeamId, { id: `sportapi:${f.homeTeamId}`, name: f.homeTeamName }],
+    [f.awayTeamId, { id: `sportapi:${f.awayTeamId}`, name: f.awayTeamName }]
+  ])).values()].map((team) => ({ ...team, country: null }));
+
+  await upsert(env, "competitions", competitions);
+  await upsert(env, "teams", teams);
+
+  const matches = fixtures.map((f) => ({
+    id: `sportapi:${f.providerMatchId}`,
+    competition_id: `sportapi:${f.competitionId}`,
+    home_team_id: `sportapi:${f.homeTeamId}`,
+    away_team_id: `sportapi:${f.awayTeamId}`,
+    kickoff_at: f.kickoffAt,
+    status: f.status,
+    home_score: f.homeScore ?? null,
+    away_score: f.awayScore ?? null,
+    source_updated_at: f.updatedAt ?? result.fetchedAt
+  }));
+  await upsert(env, "matches", matches);
+
+  const snapshots = await Promise.all(fixtures.map(async (fixture) => {
+    const payload = JSON.stringify(fixture);
+    return {
+      match_id: `sportapi:${fixture.providerMatchId}`,
+      provider: "sportapi",
+      captured_at: result.fetchedAt,
+      payload: fixture,
+      payload_hash: await sha256(payload)
+    };
+  }));
+  await insertSnapshots(env, snapshots);
+
+  return { date, received: fixtures.length, saved: matches.length };
+}
