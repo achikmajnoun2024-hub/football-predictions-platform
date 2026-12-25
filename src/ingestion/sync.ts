@@ -15,7 +15,6 @@ async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<voi
     method: "POST",
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY!,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY!}`,
       "Content-Type": "application/json",
       Prefer: "resolution=merge-duplicates,return=minimal"
     },
@@ -33,7 +32,6 @@ async function insertSnapshots(env: SyncEnv, rows: unknown[]): Promise<void> {
     method: "POST",
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY!,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY!}`,
       "Content-Type": "application/json",
       Prefer: "return=minimal"
     },
