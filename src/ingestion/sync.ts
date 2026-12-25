@@ -1,14 +1,12 @@
 import { algeriaDateKey } from "../domain/daily-fixtures";
 import { fetchFootballDataFixtures } from "../providers/football-data";
 import { fetchSportApiFixtures } from "../providers/sportapi";
-import { fetchSportmonksFixtures, fetchSportmonksFixtureDetails } from "../providers/sportmonks";
 
 export interface SyncEnv {
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
   SPORTAPI_API_KEY?: string;
-  SPORTMONKS_API_KEY?: string;
 }
 
 async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<void> {
@@ -231,122 +229,6 @@ async function syncSportApiSupplement(
   return { fetchedDates, matchedFixtures, skippedDates, enrichedFixtures, h2hFetched, teamProfilesFetched };
 }
 
-async function syncSportmonksSupplement(
-  env: SyncEnv,
-  dates: string[],
-  footballDataFixtures: Awaited<ReturnType<typeof fetchFootballDataFixtures>>["fixtures"],
-  capturedAt: string
-): Promise<{ fetchedDates: number; matchedFixtures: number; detailRequests: number; skippedDates: number }> {
-  if (!env.SPORTMONKS_API_KEY) {
-    return { fetchedDates: 0, matchedFixtures: 0, detailRequests: 0, skippedDates: dates.length };
-  }
-
-  const stateIds = dates.map((date) => `sportmonks-fixtures-${date}`);
-  const stateUrl = new URL("/rest/v1/provider_sync_state", env.SUPABASE_URL);
-  stateUrl.searchParams.set("select", "id,synced_at");
-  stateUrl.searchParams.set("id", `in.(${stateIds.join(",")})`);
-  const stateResponse = await fetch(stateUrl.toString(), {
-    headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY!,
-      Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`
-    }
-  });
-  if (!stateResponse.ok) throw new Error("Sportmonks sync-state lookup failed.");
-  const stateRows = await stateResponse.json() as Array<{ id: string; synced_at: string }>;
-  const recent = new Set(stateRows.filter((row) =>
-    Date.now() - Date.parse(row.synced_at) < 20 * 60 * 60 * 1000
-  ).map((row) => row.id));
-
-  const normalize = (value: string) => value.normalize("NFD").replace(/\\p{M}/gu, "")
-    .toLowerCase().replace(/\\b(fc|cf|afc|sc|ac|club)\\b/g, "").replace(/[^a-z0-9]/g, "");
-  let fetchedDates = 0;
-  let matchedFixtures = 0;
-  let detailRequests = 0;
-  let detailAttempts = 0;
-  let skippedDates = 0;
-
-  for (const date of dates) {
-    const stateId = `sportmonks-fixtures-${date}`;
-    if (recent.has(stateId)) {
-      skippedDates++;
-      continue;
-    }
-
-    // Only fixtures inside the user's Sportmonks league access are returned here.
-    const providerFixtures = await fetchSportmonksFixtures(date, env.SPORTMONKS_API_KEY);
-    fetchedDates++;
-    const snapshots: Array<Record<string, unknown>> = [];
-
-    for (const providerFixture of providerFixtures) {
-      const home = normalize(providerFixture.homeTeamName);
-      const away = normalize(providerFixture.awayTeamName);
-      const kickoff = Date.parse(providerFixture.kickoffAt);
-      const candidates = footballDataFixtures.filter((fixture) =>
-        normalize(fixture.homeTeamName) === home &&
-        normalize(fixture.awayTeamName) === away &&
-        Math.abs(Date.parse(fixture.kickoffAt) - kickoff) <= 4 * 60 * 60 * 1000
-      ).sort((a, b) =>
-        Math.abs(Date.parse(a.kickoffAt) - kickoff) - Math.abs(Date.parse(b.kickoffAt) - kickoff)
-      );
-
-      if (!candidates.length) continue;
-      const bestDelta = Math.abs(Date.parse(candidates[0].kickoffAt) - kickoff);
-      const secondDelta = candidates[1]
-        ? Math.abs(Date.parse(candidates[1].kickoffAt) - kickoff)
-        : Infinity;
-      if (secondDelta - bestDelta < 5 * 60 * 1000) continue;
-
-      const matched = candidates[0];
-      // Cap detail calls per run to protect Cloudflare subrequest limits and free API quotas.
-      if (detailAttempts >= 2) continue;
-      detailAttempts++;
-      try {
-        const details = await fetchSportmonksFixtureDetails(
-          providerFixture.providerMatchId,
-          env.SPORTMONKS_API_KEY
-        );
-        detailRequests++;
-        const payload = {
-          provider: "sportmonks",
-          resource: "fixture_enrichment",
-          providerFixture,
-          matchedBy: "normalized-home-away-teams-and-kickoff",
-          data: details
-        };
-        snapshots.push({
-          match_id: `football-data:${matched.providerMatchId}`,
-          provider: "sportmonks",
-          captured_at: capturedAt,
-          payload,
-          payload_hash: await sha256(JSON.stringify(payload))
-        });
-        matchedFixtures++;
-      } catch (error) {
-        console.error("Sportmonks fixture enrichment failed", {
-          providerMatchId: providerFixture.providerMatchId,
-          message: error instanceof Error ? error.message : String(error)
-        });
-      }
-    }
-
-    await insertSnapshots(env, snapshots);
-    // A successful date-list response is cached for 20 hours to protect the free quota.
-    await upsert(env, "provider_sync_state", [{
-      id: stateId,
-      synced_at: capturedAt,
-      details: {
-        provider: "sportmonks",
-        requestedDate: date,
-        received: providerFixtures.length,
-        matched: snapshots.length,
-        detailRequests
-      }
-    }]);
-  }
-
-  return { fetchedDates, matchedFixtures, detailRequests, skippedDates };
-}
-
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -371,10 +253,6 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   sportApiEnrichedFixtures: number;
   sportApiH2hFetched: number;
   sportApiTeamProfilesFetched: number;
-  sportmonksFetchedDates: number;
-  sportmonksMatchedFixtures: number;
-  sportmonksDetailRequests: number;
-  sportmonksSkippedDates: number;
 }> {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.FOOTBALL_DATA_API_KEY) {
     throw new Error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or FOOTBALL_DATA_API_KEY Worker secrets.");
@@ -437,17 +315,6 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     }
   }
 
-  let sportmonks = { fetchedDates: 0, matchedFixtures: 0, detailRequests: 0, skippedDates: 0 };
-  if (env.SPORTMONKS_API_KEY) {
-    try {
-      sportmonks = await syncSportmonksSupplement(env, [date, tomorrow], fixtures, fetchedAt);
-    } catch (error) {
-      console.error("Sportmonks supplemental sync failed; primary fixtures remain available.", {
-        message: error instanceof Error ? error.message : String(error)
-      });
-    }
-  }
-
   return {
     date,
     tomorrow,
@@ -460,10 +327,6 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     sportApiSkippedDates: sportApi.skippedDates,
     sportApiEnrichedFixtures: sportApi.enrichedFixtures,
     sportApiH2hFetched: sportApi.h2hFetched,
-    sportApiTeamProfilesFetched: sportApi.teamProfilesFetched,
-    sportmonksFetchedDates: sportmonks.fetchedDates,
-    sportmonksMatchedFixtures: sportmonks.matchedFixtures,
-    sportmonksDetailRequests: sportmonks.detailRequests,
-    sportmonksSkippedDates: sportmonks.skippedDates
+    sportApiTeamProfilesFetched: sportApi.teamProfilesFetched
   };
 }
