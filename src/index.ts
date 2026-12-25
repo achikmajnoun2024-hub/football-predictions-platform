@@ -1,6 +1,7 @@
 import { algeriaDateKey } from "./domain/daily-fixtures";
 import { syncTodaysFixtures } from "./ingestion/sync";
 import { backfillHistoricalSeason } from "./ingestion/historical";
+import { runExperimentalPredictions } from "./ingestion/experimental-predictions";
 
 export interface Env {
   APP_TIMEZONE: string;
@@ -151,8 +152,10 @@ export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     // One bounded sync: one football-data request, two SportAPI fixture-list requests,
     // One bounded sync with a fixed provider and database request budget.
-    ctx.waitUntil(syncTodaysFixtures(env).then((result) => {
+    ctx.waitUntil(syncTodaysFixtures(env).then(async (result) => {
       console.log("Daily fixtures sync completed", result);
+      const experiment = await runExperimentalPredictions(env);
+      console.log("Private forward-test cycle completed", experiment);
     }).catch((error) => {
       console.error("Daily fixtures sync failed", {
         message: error instanceof Error ? error.message : String(error),
