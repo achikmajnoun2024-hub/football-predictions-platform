@@ -187,6 +187,10 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   const date = algeriaDateKey();
   const tomorrow = addDays(date, 1);
   const targetDates = [date, tomorrow];
+  // SportAPI's calendar uses CET/CEST, while the platform uses Algeria time.
+  // Query the following provider-calendar date too, then filter by UTC kickoff
+  // back into the two official Algeria dates.
+  const sportApiQueryDates = [date, tomorrow, addDays(tomorrow, 1)];
   const capturedAt = new Date().toISOString();
 
   // One primary-provider request covers both local dates.
@@ -194,14 +198,15 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   const primaryFixtures = primaryResult.fixtures;
 
   // SportAPI is called only for fixture lists. No per-match H2H/profile/detail fan-out.
-  // Two date requests every 15 minutes remain below the documented free monthly allowance.
+  // Three provider-calendar dates are queried to cover CET/CEST vs Algeria day boundaries.
+  // At a 30-minute cron this is 144 requests/day, below the documented free-tier limits.
   let sportApiFixtures: ProviderFixture[] = [];
   let sportApiRequests = 0;
   if (env.SPORTAPI_API_KEY) {
     const results = await Promise.allSettled(
-      targetDates.map((targetDate) => fetchSportApiFixtures(targetDate, env.SPORTAPI_API_KEY!))
+      sportApiQueryDates.map((queryDate) => fetchSportApiFixtures(queryDate, env.SPORTAPI_API_KEY!))
     );
-    sportApiRequests = targetDates.length;
+    sportApiRequests = sportApiQueryDates.length;
     for (const result of results) {
       if (result.status === "fulfilled") {
         sportApiFixtures.push(...result.value.fixtures.filter((fixture) =>
