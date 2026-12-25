@@ -71,6 +71,36 @@ create index if not exists predictions_issued_at_idx
 create index if not exists predictions_data_snapshot_id_idx
   on public.predictions(data_snapshot_id);
 
+
+-- Private prospective model evaluation. Never granted to browser roles.
+create table if not exists public.experimental_predictions (
+  id uuid primary key default gen_random_uuid(),
+  match_id text not null references public.matches(id),
+  experiment_key text not null,
+  market text not null,
+  selection text not null,
+  probability numeric(6,5) not null check (probability >= 0 and probability <= 1),
+  confidence text not null check (confidence in ('low','medium','high')),
+  expected_home_goals numeric(5,3) not null,
+  expected_away_goals numeric(5,3) not null,
+  training_matches integer not null check (training_matches >= 0),
+  home_team_matches integer not null check (home_team_matches >= 0),
+  away_team_matches integer not null check (away_team_matches >= 0),
+  explanation jsonb not null default '[]'::jsonb,
+  issued_at timestamptz not null,
+  model_version text not null,
+  source_snapshot_id uuid not null references public.data_snapshots(id),
+  outcome text check (outcome in ('won','lost','void')),
+  settled_at timestamptz,
+  created_at timestamptz not null default now(),
+  constraint experimental_one_per_match unique(match_id, experiment_key)
+);
+create index if not exists experimental_predictions_issued_idx on public.experimental_predictions(issued_at desc);
+create index if not exists experimental_predictions_outcome_idx on public.experimental_predictions(outcome, issued_at desc);
+alter table public.experimental_predictions enable row level security;
+revoke all on table public.experimental_predictions from anon, authenticated;
+grant all on table public.experimental_predictions to service_role;
+
 -- Enable RLS on every exposed table.
 alter table public.competitions enable row level security;
 alter table public.teams enable row level security;
