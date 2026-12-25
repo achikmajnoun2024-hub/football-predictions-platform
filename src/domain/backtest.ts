@@ -13,6 +13,9 @@ export interface BacktestMetric {
   brierScore: number;
   logLoss: number;
   meanProbability: number;
+  calibrationGap: number;
+  baselineBrierScore?: number;
+  brierSkillScore?: number;
 }
 
 export interface ChronologicalBacktestResult {
@@ -68,12 +71,14 @@ export function runChronologicalBacktest(
     });
   }
 
-  const metric = (items: typeof samples): BacktestMetric | null => {
+  const metric = (items: typeof samples, includeBaseline = false): BacktestMetric | null => {
     if (!items.length) return null;
     const count = items.length;
     const wins = items.filter((item) => item.won).length;
     const brierScore = items.reduce((sum, item) =>
       sum + Math.pow(item.probability - (item.won ? 1 : 0), 2), 0) / count;
+    const meanProbability = items.reduce((sum, item) => sum + item.probability, 0) / count;
+    const hitRate = wins / count;
     const logLoss = items.reduce((sum, item) => {
       const p = Math.min(1 - 1e-15, Math.max(1e-15, item.probability));
       return sum - (item.won ? Math.log(p) : Math.log(1 - p));
@@ -81,10 +86,20 @@ export function runChronologicalBacktest(
     return {
       predictions: count,
       wins,
-      hitRate: wins / count,
+      hitRate,
       brierScore,
       logLoss,
-      meanProbability: items.reduce((sum, item) => sum + item.probability, 0) / count
+      meanProbability,
+      calibrationGap: meanProbability - hitRate,
+      ...(includeBaseline ? (() => {
+        const baselineBrierScore = hitRate * (1 - hitRate);
+        return {
+          baselineBrierScore,
+          brierSkillScore: baselineBrierScore > 0
+            ? 1 - brierScore / baselineBrierScore
+            : 0
+        };
+      })() : {})
     };
   };
 
@@ -92,7 +107,7 @@ export function runChronologicalBacktest(
   const markets: PredictionMarket[] = ["1X2", "DOUBLE_CHANCE", "OVER_UNDER", "BTTS", "CLEAN_SHEET"];
   for (const market of markets) {
     const marketSamples = samples.filter((sample) => sample.market === market);
-    const result = metric(marketSamples);
+    const result = metric(marketSamples, true);
     if (result) byMarket[market] = result;
   }
 
