@@ -91,6 +91,10 @@ async function syncSportApiSupplement(
   let fetchedDates = 0;
   let matchedFixtures = 0;
   let skippedDates = 0;
+  let enrichedFixtures = 0;
+  let h2hFetched = 0;
+  let teamProfilesFetched = 0;
+  const teamProfileCache = new Map<string, Record<string, unknown>>();
 
   for (const date of dates) {
     const stateId = `sportapi-fixtures-v2-${date}`;
@@ -102,6 +106,7 @@ async function syncSportApiSupplement(
     const result = await fetchSportApiFixtures(date, env.SPORTAPI_API_KEY);
     fetchedDates++;
     const sportSnapshots: Array<Record<string, unknown>> = [];
+    const enrichmentSnapshots: Array<Record<string, unknown>> = [];
 
     for (const sportFixture of result.fixtures) {
       const home = normalizeTeamName(sportFixture.homeTeamName);
@@ -199,6 +204,7 @@ async function syncSportApiSupplement(
     }
 
     await insertSnapshots(env, sportSnapshots);
+    await insertSnapshots(env, enrichmentSnapshots);
     matchedFixtures += sportSnapshots.length;
 
     await upsert(env, "provider_sync_state", [{
@@ -208,7 +214,10 @@ async function syncSportApiSupplement(
         provider: "sportapi",
         requestedDate: date,
         received: result.fixtures.length,
-        matched: sportSnapshots.length
+        matched: sportSnapshots.length,
+        enrichedFixtures,
+        h2hFetched,
+        teamProfilesFetched
       }
     }]);
   }
