@@ -1,9 +1,14 @@
 export interface Env {
   APP_TIMEZONE: string;
   APP_ENV: string;
+  SUPABASE_URL?: string;
+  SUPABASE_PUBLISHABLE_KEY?: string;
 }
 
-const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const jsonHeaders = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300"
+};
 
 const page = `<!doctype html>
 <html lang="fr">
@@ -13,31 +18,152 @@ const page = `<!doctype html>
 <style>
 :root{color-scheme:dark;--bg:#07110d;--panel:#101d17;--line:#20352a;--green:#6ee7a0;--muted:#9aada2}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#173b29 0,transparent 55%),var(--bg);color:#f4fff7;font:16px system-ui,sans-serif;min-height:100vh}
-header{padding:24px max(20px,calc((100% - 1080px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
-.brand{font-weight:800;letter-spacing:.12em}.brand span{color:var(--green)}.status{font-size:12px;color:var(--green);border:1px solid #28583c;padding:7px 11px;border-radius:99px}
+header{padding:24px max(20px,calc((100% - 1080px)/2));border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-weight:800;letter-spacing:.12em}.brand span{color:var(--green)}.status{font-size:12px;color:var(--green);border:1px solid #28583c;padding:7px 11px;border-radius:99px;white-space:nowrap}
 main{max-width:1080px;margin:auto;padding:64px 20px}.eyebrow{color:var(--green);font-size:12px;letter-spacing:.18em;text-transform:uppercase}
 h1{font-size:clamp(34px,7vw,64px);line-height:1.05;margin:14px 0}.lead{color:var(--muted);max-width:620px;line-height:1.7}
-.panel{margin-top:38px;padding:28px;border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,#13241a,#0b1711);box-shadow:0 24px 70px #0005}
-.panel h2{margin:0 0 8px;font-size:20px}.empty{color:var(--muted);padding:28px 0;text-align:center}
+.panel{margin-top:38px;padding:clamp(18px,4vw,28px);border:1px solid var(--line);border-radius:22px;background:linear-gradient(145deg,#13241a,#0b1711);box-shadow:0 24px 70px #0005}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.panel h2{margin:0;font-size:20px}.date{color:var(--muted);font-size:13px}
+.matches{display:grid;gap:14px;margin-top:22px}.match{padding:18px;border:1px solid var(--line);border-radius:16px;background:#0b1711}.match-top{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px}.teams{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:18px 0}.team{font-weight:700}.team:last-child{text-align:right}.vs{color:var(--muted);font-size:12px}.prediction{border-top:1px solid var(--line);padding-top:14px;display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}.pick{font-weight:700;color:var(--green)}.confidence{font-size:12px;color:var(--muted)}.empty{color:var(--muted);padding:28px 0;text-align:center}.error{color:#ffb4a8}.small{font-size:12px;color:var(--muted)}
 footer{max-width:1080px;margin:0 auto;padding:20px;color:#71857a;font-size:12px}
+@media(max-width:560px){header{padding:18px 16px}.brand{font-size:13px;letter-spacing:.08em}main{padding:42px 16px}.match{padding:14px}.teams{font-size:14px}}
 </style></head><body>
-<header><div class="brand">FOOTBALL<span>PREDICTIONS</span></div><div class="status">● Prototype en construction</div></header>
+<header><div class="brand">FOOTBALL<span>PREDICTIONS</span></div><div class="status" id="connection">● Connexion à la base...</div></header>
 <main><div class="eyebrow">Analyse football • Données • Probabilités</div>
 <h1>Un match.<br><span style="color:var(--green)">Un seul pronostic.</span></h1>
 <p class="lead">Une plateforme qui analyse les rencontres et sélectionne le marché le plus pertinent à partir des données disponibles. Les pronostics sont probabilistes et ne garantissent aucun résultat.</p>
-<section class="panel"><h2>Rencontres du jour</h2><p class="lead">Le calendrier et le moteur d’analyse seront connectés après la configuration sécurisée des sources de données.</p><div class="empty">Les rencontres seront affichées ici.</div></section>
+<section class="panel"><div class="panel-head"><h2>Rencontres du jour</h2><span class="date" id="today"></span></div>
+<div id="matches" class="matches"><div class="empty">Chargement des rencontres...</div></div>
+</section>
 </main><footer>Les probabilités sont des estimations statistiques, pas des garanties. • Fuseau horaire : Algérie</footer>
+<script>
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dateText = new Intl.DateTimeFormat("fr-FR",{dateStyle:"full",timeZone:"Africa/Algiers"}).format(new Date());
+document.getElementById("today").textContent = dateText;
+const timeText = (value) => new Intl.DateTimeFormat("fr-FR",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Algiers"}).format(new Date(value));
+const statusText = (value) => ({scheduled:"À venir",live:"En direct",finished:"Terminé",in_progress:"En direct"}[String(value||"").toLowerCase()] || value || "Statut indisponible");
+async function loadMatches(){
+  const target = document.getElementById("matches");
+  const badge = document.getElementById("connection");
+  try {
+    const response = await fetch("/api/matches/today");
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Erreur de connexion");
+    badge.textContent = "● Base de données connectée";
+    if (!result.matches || result.matches.length === 0) {
+      target.innerHTML = '<div class="empty">Aucune rencontre enregistrée pour aujourd\'hui.</div>';
+      return;
+    }
+    target.innerHTML = result.matches.map((m) => {
+      const prediction = Array.isArray(m.predictions) ? m.predictions[0] : null;
+      const competition = m.competition?.name || "Compétition";
+      const home = m.home_team?.name || "Équipe domicile";
+      const away = m.away_team?.name || "Équipe extérieur";
+      const score = m.home_score !== null && m.away_score !== null ? m.home_score + " – " + m.away_score : timeText(m.kickoff_at);
+      const pick = prediction ? '<div class="prediction"><div><div class="small">Pronostic unique</div><div class="pick">'+escapeHtml(prediction.selection)+' · '+escapeHtml(prediction.market)+'</div></div><div class="confidence">'+Math.round(Number(prediction.probability)*100)+'% · Confiance '+escapeHtml(prediction.confidence)+'</div></div>' : '<div class="prediction"><span class="small">Analyse en attente</span></div>';
+      return '<article class="match"><div class="match-top"><span>'+escapeHtml(competition)+'</span><span>'+escapeHtml(statusText(m.status))+'</span></div><div class="teams"><div class="team">'+escapeHtml(home)+'</div><div class="vs">'+escapeHtml(score)+'</div><div class="team">'+escapeHtml(away)+'</div></div>'+pick+'</article>';
+    }).join("");
+  } catch (error) {
+    badge.textContent = "● Connexion à configurer";
+    target.innerHTML = '<div class="empty error">'+escapeHtml(error.message || "Impossible de charger les rencontres.")+'</div>';
+  }
+}
+loadMatches();
+</script>
 </body></html>`;
+
+function algeriaDateKey(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Algiers",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+function algeriaDayRange(now = new Date()): { start: string; end: string } {
+  const today = algeriaDateKey(now);
+  const [year, month, day] = today.split("-").map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  const nextKey = [
+    next.getUTCFullYear(),
+    String(next.getUTCMonth() + 1).padStart(2, "0"),
+    String(next.getUTCDate()).padStart(2, "0")
+  ].join("-");
+  return {
+    start: new Date(`${today}T00:00:00+01:00`).toISOString(),
+    end: new Date(`${nextKey}T00:00:00+01:00`).toISOString()
+  };
+}
+
+async function getTodaysMatches(env: Env): Promise<Response> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) {
+    return new Response(JSON.stringify({
+      error: "Supabase connection is not configured on the Worker yet."
+    }), { status: 503, headers: jsonHeaders });
+  }
+
+  const { start, end } = algeriaDayRange();
+  const endpoint = new URL("/rest/v1/matches", env.SUPABASE_URL);
+  endpoint.searchParams.set(
+    "select",
+    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(name),away_team:teams!matches_away_team_id_fkey(name),predictions(market,selection,probability,confidence,issued_at)"
+  );
+  endpoint.searchParams.set("kickoff_at", `gte.${start}`);
+  endpoint.searchParams.append("kickoff_at", `lt.${end}`);
+  endpoint.searchParams.set("order", "kickoff_at.asc");
+  endpoint.searchParams.set("limit", "200");
+
+  const upstream = await fetch(endpoint.toString(), {
+    headers: {
+      "apikey": env.SUPABASE_PUBLISHABLE_KEY,
+      "Authorization": `Bearer ${env.SUPABASE_PUBLISHABLE_KEY}`,
+      "Accept": "application/json"
+    }
+  });
+
+  if (!upstream.ok) {
+    const detail = await upstream.text();
+    return new Response(JSON.stringify({
+      error: "Supabase Data API request failed.",
+      status: upstream.status,
+      detail: detail.slice(0, 500)
+    }), { status: 502, headers: jsonHeaders });
+  }
+
+  const matches = await upstream.json();
+  return new Response(JSON.stringify({
+    date: algeriaDateKey(),
+    timezone: "Africa/Algiers",
+    matches
+  }), { headers: jsonHeaders });
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") {
-      return new Response(JSON.stringify({ ok: true, service: "football-predictions-platform", environment: env.APP_ENV, timezone: env.APP_TIMEZONE }), { headers });
+      return new Response(JSON.stringify({
+        ok: true,
+        service: "football-predictions-platform",
+        environment: env.APP_ENV,
+        timezone: env.APP_TIMEZONE,
+        databaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY)
+      }), { headers: jsonHeaders });
+    }
+    if (url.pathname === "/api/matches/today" && request.method === "GET") {
+      return getTodaysMatches(env);
     }
     if (url.pathname.startsWith("/api/")) {
-      return new Response(JSON.stringify({ error: "Not implemented yet" }), { status: 501, headers });
+      return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: jsonHeaders });
     }
-    return new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+    return new Response(page, {
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store"
+      }
+    });
   }
 };
