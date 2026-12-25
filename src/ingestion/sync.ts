@@ -1,10 +1,10 @@
 import { algeriaDateKey } from "../domain/daily-fixtures";
-import { fetchSportApiFixtures } from "../providers/sportapi";
+import { fetchFootballDataFixtures } from "../providers/football-data";
 
 export interface SyncEnv {
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
-  SPORTAPI_API_KEY?: string;
+  FOOTBALL_DATA_API_KEY?: string;
 }
 
 async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<void> {
@@ -50,9 +50,9 @@ async function sha256(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; received: number; saved: number }> {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.SPORTAPI_API_KEY) {
-    throw new Error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or SPORTAPI_API_KEY Worker secrets.");
+export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; rawReceived: number; normalized: number; rejected: number; saved: number }> {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.FOOTBALL_DATA_API_KEY) {
+    throw new Error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or FOOTBALL_DATA_API_KEY Worker secrets.");
   }
 
   const date = algeriaDateKey();
@@ -60,7 +60,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; 
   const fixtures = result.fixtures;
 
   const competitions = [...new Map(fixtures.map((f) => [f.competitionId, {
-    id: `sportapi:${f.competitionId}`, name: f.competitionName,
+    id: `football-data:${f.competitionId}`, name: f.competitionName,
     country: f.country ?? null, tier: 3, active: true
   }])).values()];
   const teams = [...new Map(fixtures.flatMap((f) => [
@@ -88,7 +88,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; 
     const payload = JSON.stringify(fixture);
     return {
       match_id: `sportapi:${fixture.providerMatchId}`,
-      provider: "sportapi",
+      provider: "football-data",
       captured_at: result.fetchedAt,
       payload: fixture,
       payload_hash: await sha256(payload)
@@ -96,5 +96,5 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; 
   }));
   await insertSnapshots(env, snapshots);
 
-  return { date, received: fixtures.length, saved: matches.length };
+  return { date, rawReceived: result.rawFixtureCount ?? fixtures.length, normalized: fixtures.length, rejected: result.rejectedFixtureCount ?? 0, saved: matches.length };
 }
