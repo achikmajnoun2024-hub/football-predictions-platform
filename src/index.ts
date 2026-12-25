@@ -37,14 +37,16 @@ footer{max-width:1080px;margin:0 auto;padding:20px;color:#71857a;font-size:12px}
 <main><div class="eyebrow">Analyse football • Données • Probabilités</div>
 <h1>Un match.<br><span style="color:var(--green)">Un seul pronostic.</span></h1>
 <p class="lead">Une plateforme qui analyse les rencontres et sélectionne le marché le plus pertinent à partir des données disponibles. Les pronostics sont probabilistes et ne garantissent aucun résultat.</p>
-<section class="panel"><div class="panel-head"><h2>Rencontres du jour</h2><span class="date" id="today"></span></div>
+<section class="panel"><div class="panel-head"><h2>Rencontres du jour et de demain</h2><span class="date" id="today"></span></div>
 <div id="matches" class="matches"><div class="empty">Chargement des rencontres...</div></div>
 </section>
 </main><footer>Les probabilités sont des estimations statistiques, pas des garanties. • Fuseau horaire : Algérie</footer>
 <script>
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const dateText = new Intl.DateTimeFormat("fr-FR",{dateStyle:"full",timeZone:"Africa/Algiers"}).format(new Date());
-document.getElementById("today").textContent = dateText;
+const dateFormatter = new Intl.DateTimeFormat("fr-FR",{dateStyle:"full",timeZone:"Africa/Algiers"});
+const dateText = dateFormatter.format(new Date());
+const tomorrowDate = new Date(Date.now() + 86400000);
+document.getElementById("today").textContent = dateText + " · " + dateFormatter.format(tomorrowDate);
 const timeText = (value) => new Intl.DateTimeFormat("fr-FR",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Algiers"}).format(new Date(value));
 const statusText = (value) => ({scheduled:"À venir",live:"En direct",finished:"Terminé",in_progress:"En direct"}[String(value||"").toLowerCase()] || value || "Statut indisponible");
 async function loadMatches(){
@@ -56,10 +58,13 @@ async function loadMatches(){
     if (!response.ok) throw new Error(result.error || "Erreur de connexion");
     badge.textContent = "● Base de données connectée";
     if (!result.matches || result.matches.length === 0) {
-      target.innerHTML = '<div class="empty">Aucune rencontre enregistrée pour aujourd\'hui.</div>';
+      target.innerHTML = '<div class="empty">Aucune rencontre enregistrée pour aujourd\'hui ou demain.</div>';
       return;
     }
-    target.innerHTML = result.matches.map((m) => {
+    const localDate = (value) => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
+    const todayKey = localDate(new Date());
+    const tomorrowKey = localDate(new Date(Date.now() + 86400000));
+    const renderMatch = (m) => {
       const prediction = Array.isArray(m.predictions) ? m.predictions[0] : m.predictions;
       const competition = m.competition?.name || "Compétition";
       const home = m.home_team?.name || "Équipe domicile";
@@ -67,7 +72,11 @@ async function loadMatches(){
       const score = m.home_score !== null && m.away_score !== null ? m.home_score + " – " + m.away_score : timeText(m.kickoff_at);
       const pick = prediction ? '<div class="prediction"><div><div class="small">Pronostic unique</div><div class="pick">'+escapeHtml(prediction.selection)+' · '+escapeHtml(prediction.market)+'</div></div><div class="confidence">'+Math.round(Number(prediction.probability)*100)+'% · Confiance '+escapeHtml(prediction.confidence)+'</div></div>' : '<div class="prediction"><span class="small">Analyse en attente</span></div>';
       return '<article class="match"><div class="match-top"><span>'+escapeHtml(competition)+'</span><span>'+escapeHtml(statusText(m.status))+'</span></div><div class="teams"><div class="team">'+escapeHtml(home)+'</div><div class="vs">'+escapeHtml(score)+'</div><div class="team">'+escapeHtml(away)+'</div></div>'+pick+'</article>';
-    }).join("");
+    };
+    const todayMatches = result.matches.filter((m) => localDate(m.kickoff_at) === todayKey);
+    const tomorrowMatches = result.matches.filter((m) => localDate(m.kickoff_at) === tomorrowKey);
+    const heading = (label, items) => '<div class="day-heading" style="margin:8px 0 2px;color:var(--green);font-weight:700">'+label+' ('+items.length+')</div>' + (items.length ? items.map(renderMatch).join("") : '<div class="empty">Aucune rencontre prévue.</div>');
+    target.innerHTML = heading("Aujourd’hui", todayMatches) + heading("Demain", tomorrowMatches);
   } catch (error) {
     badge.textContent = "● Connexion à configurer";
     target.innerHTML = '<div class="empty error">'+escapeHtml(error.message || "Impossible de charger les rencontres.")+'</div>';
@@ -77,18 +86,18 @@ loadMatches();
 </script>
 </body></html>`;
 
+function addCalendarDays(date: string, amount: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const value = new Date(Date.UTC(year, month - 1, day + amount));
+  return [value.getUTCFullYear(), String(value.getUTCMonth() + 1).padStart(2, "0"), String(value.getUTCDate()).padStart(2, "0")].join("-");
+}
+
 function algeriaDayRange(now = new Date()): { start: string; end: string } {
   const today = algeriaDateKey(now);
-  const [year, month, day] = today.split("-").map(Number);
-  const next = new Date(Date.UTC(year, month - 1, day + 1));
-  const nextKey = [
-    next.getUTCFullYear(),
-    String(next.getUTCMonth() + 1).padStart(2, "0"),
-    String(next.getUTCDate()).padStart(2, "0")
-  ].join("-");
+  const dayAfterTomorrow = addCalendarDays(today, 2);
   return {
     start: new Date(`${today}T00:00:00+01:00`).toISOString(),
-    end: new Date(`${nextKey}T00:00:00+01:00`).toISOString()
+    end: new Date(`${dayAfterTomorrow}T00:00:00+01:00`).toISOString()
   };
 }
 
@@ -129,6 +138,7 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   const matches = await upstream.json();
   return new Response(JSON.stringify({
     date: algeriaDateKey(),
+    tomorrow: addCalendarDays(algeriaDateKey(), 1),
     timezone: "Africa/Algiers",
     matches
   }), { headers: jsonHeaders });
