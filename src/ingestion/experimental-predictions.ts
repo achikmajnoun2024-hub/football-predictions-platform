@@ -61,23 +61,23 @@ async function readHistory(
       kickoff_at: `gte.${cutoff}`,
       order: "kickoff_at.asc"
     });
-    const page = await readRows<Array<never> extends never ? never : {
+    const response = await dbRequest(env, `matches?${query.toString()}`, {
+      headers: { Range: `${offset}-${offset + 999}` }
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error(`Historical experiment query failed (${response.status}): ${detail.slice(0, 250)}`);
+    }
+    const page = await response.json() as Array<{
       id: string; competition_id: string; home_team_id: string; away_team_id: string;
       kickoff_at: string; status: string; home_score: number | null; away_score: number | null;
-    }>(env, `matches?${query.toString()}`,);
+    }>;
     rows.push(...page.map((row) => ({
-      id: row.id,
-      competitionId: row.competition_id,
-      homeTeamId: row.home_team_id,
-      awayTeamId: row.away_team_id,
-      kickoffAt: row.kickoff_at,
-      status: row.status,
-      homeScore: row.home_score,
-      awayScore: row.away_score
+      id: row.id, competitionId: row.competition_id, homeTeamId: row.home_team_id,
+      awayTeamId: row.away_team_id, kickoffAt: row.kickoff_at, status: row.status,
+      homeScore: row.home_score, awayScore: row.away_score
     })));
     if (page.length < 1000) break;
-    // PostgREST pagination is applied with Range headers, not query offsets.
-    break;
   }
   return rows;
 }
