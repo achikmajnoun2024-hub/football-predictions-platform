@@ -56,7 +56,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; 
   }
 
   const date = algeriaDateKey();
-  const result = await fetchSportApiFixtures(date, env.SPORTAPI_API_KEY);
+  const result = await fetchFootballDataFixtures(date, env.FOOTBALL_DATA_API_KEY);
   const fixtures = result.fixtures;
 
   const competitions = [...new Map(fixtures.map((f) => [f.competitionId, {
@@ -64,18 +64,18 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; 
     country: f.country ?? null, tier: 3, active: true
   }])).values()];
   const teams = [...new Map(fixtures.flatMap((f) => [
-    [f.homeTeamId, { id: `sportapi:${f.homeTeamId}`, name: f.homeTeamName }],
-    [f.awayTeamId, { id: `sportapi:${f.awayTeamId}`, name: f.awayTeamName }]
+    [f.homeTeamId, { id: `football-data:${f.homeTeamId}`, name: f.homeTeamName }],
+    [f.awayTeamId, { id: `football-data:${f.awayTeamId}`, name: f.awayTeamName }]
   ])).values()].map((team) => ({ ...team, country: null }));
 
   await upsert(env, "competitions", competitions);
   await upsert(env, "teams", teams);
 
   const matches = fixtures.map((f) => ({
-    id: `sportapi:${f.providerMatchId}`,
-    competition_id: `sportapi:${f.competitionId}`,
-    home_team_id: `sportapi:${f.homeTeamId}`,
-    away_team_id: `sportapi:${f.awayTeamId}`,
+    id: `football-data:${f.providerMatchId}`,
+    competition_id: `football-data:${f.competitionId}`,
+    home_team_id: `football-data:${f.homeTeamId}`,
+    away_team_id: `football-data:${f.awayTeamId}`,
     kickoff_at: f.kickoffAt,
     status: f.status,
     home_score: f.homeScore ?? null,
@@ -87,7 +87,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{ date: string; 
   const snapshots = await Promise.all(fixtures.map(async (fixture) => {
     const payload = JSON.stringify(fixture);
     return {
-      match_id: `sportapi:${fixture.providerMatchId}`,
+      match_id: `football-data:${fixture.providerMatchId}`,
       provider: "football-data",
       captured_at: result.fetchedAt,
       payload: fixture,
