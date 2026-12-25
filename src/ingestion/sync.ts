@@ -145,6 +145,9 @@ async function syncSportApiSupplement(
         payload_hash: await sha256(JSON.stringify(payload))
       });
 
+      // Limit expensive per-fixture enrichment to two matches per Worker invocation.
+      // Base fixture snapshots are still saved for every confidently matched fixture.
+      if (enrichedFixtures < 2) {
       // Historical head-to-head is useful before kickoff and is fetched once per fixture.
       try {
         const h2h = await fetchSportApiJson(
@@ -203,6 +206,7 @@ async function syncSportApiSupplement(
         });
       }
       enrichedFixtures++;
+      }
     }
 
     await insertSnapshots(env, sportSnapshots);
@@ -258,6 +262,7 @@ async function syncSportmonksSupplement(
   let fetchedDates = 0;
   let matchedFixtures = 0;
   let detailRequests = 0;
+  let detailAttempts = 0;
   let skippedDates = 0;
 
   for (const date of dates) {
@@ -292,6 +297,9 @@ async function syncSportmonksSupplement(
       if (secondDelta - bestDelta < 5 * 60 * 1000) continue;
 
       const matched = candidates[0];
+      // Cap detail calls per run to protect Cloudflare subrequest limits and free API quotas.
+      if (detailAttempts >= 2) continue;
+      detailAttempts++;
       try {
         const details = await fetchSportmonksFixtureDetails(
           providerFixture.providerMatchId,
