@@ -30,9 +30,6 @@
 - Preserve football-data.org as the canonical record if the secondary provider fails.
 - Never infer a fixture link from team names alone when kickoff candidates are ambiguous.
 
-## Removed / inactive providers
-- Sportmonks is not part of the current source tree or ingestion pipeline. Remove the unused `SPORTMONKS_API_KEY` secret from the Cloudflare Worker settings manually if it remains configured.
-
 ## Limitations
 - Provider coverage and commercial permissions vary by plan.
 - Neither provider should be assumed to supply betting odds or xG unless the exact endpoint and subscription explicitly include them.
