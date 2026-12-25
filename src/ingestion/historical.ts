@@ -129,6 +129,10 @@ export async function backfillHistoricalSeason(
   }
   const teams = [...teamMap.values()];
 
+  if (raw.length < 50 || valid.length < 50) {
+    throw new Error(`Historical response is incomplete or unavailable (received ${raw.length}, completed with scores ${valid.length}); progress was not marked complete.`);
+  }
+
   const matches = valid.map((m) => ({
     id: `football-data:${m.id}`,
     competition_id: competitionKey,
