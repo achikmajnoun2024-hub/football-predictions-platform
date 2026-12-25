@@ -43,5 +43,6 @@ The backtest is a diagnostic, not proof of future performance. It must be run an
 - Its raw probabilities are not calibrated yet. Confidence labels are provisional.
 - It does not estimate betting value because no odds are supplied.
 - The current historical dataset covers only the Premier League and Championship in the imported seasons.
-- The model is not connected to the scheduler or public UI.
-- Do not publish predictions until the chronological backtest has been executed, reviewed, and followed by calibration and operational safeguards.
+- The model is connected only to a private prospective experiment, not the public predictions table or public UI.
+- The forward test writes one immutable pre-kickoff record per eligible match to `experimental_predictions`, links the fixture's football-data snapshot, and settles results after completion.
+- Do not publish predictions until the chronological backtest and prospective test have been reviewed, followed by calibration and operational safeguards.
