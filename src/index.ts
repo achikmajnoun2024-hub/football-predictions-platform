@@ -1,3 +1,5 @@
+import { algeriaDateKey } from "./domain/daily-fixtures";
+
 export interface Env {
   APP_TIMEZONE: string;
   APP_ENV: string;
@@ -71,17 +73,6 @@ async function loadMatches(){
 loadMatches();
 </script>
 </body></html>`;
-
-function algeriaDateKey(now = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Africa/Algiers",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).formatToParts(now);
-  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
-}
 
 function algeriaDayRange(now = new Date()): { start: string; end: string } {
   const today = algeriaDateKey(now);
