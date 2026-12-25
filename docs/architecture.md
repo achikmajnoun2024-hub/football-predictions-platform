@@ -11,8 +11,8 @@
 - Cloudflare Worker is the single public API boundary.
 - Provider credentials belong in Worker secrets, never in browser code or committed files.
 - Provider ingestion is centralized in the scheduled handler; visitors read shared Supabase data.
-- The scheduled trigger runs every 15 minutes.
-- The ingestion path uses one football-data.org request, up to two SportAPI fixture-list requests, three bounded table upserts, one snapshot-hash lookup, and at most one snapshot insert.
+- The scheduled trigger runs every 30 minutes.
+- The ingestion path uses one football-data.org request, up to three SportAPI fixture-list requests, three bounded table upserts, one snapshot-hash lookup, and at most one snapshot insert.
 - No per-fixture H2H/team-profile fan-out is performed.
 - Failed SportAPI calls are isolated; football-data.org remains the canonical fixture source.
 - Identical snapshots are skipped by comparing SHA-256 payload hashes with the latest stored hash.
@@ -46,4 +46,3 @@ Prioritize the five major European leagues and their second divisions, UEFA Cham
 - SportAPI team aliases may differ from football-data.org names; unmatched fixtures are deliberately skipped until a reviewed alias map is introduced.
 - SportAPI coverage and field availability vary by competition.
 - The current sync is fixture-oriented; it does not claim to provide xG, odds, lineups or advanced statistics.
-
