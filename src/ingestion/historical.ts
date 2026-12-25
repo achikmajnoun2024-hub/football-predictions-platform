@@ -71,11 +71,12 @@ export async function backfillHistoricalSeason(
   if (!/^\d{1,4}$/.test(competitionId)) throw new Error("Invalid competition id.");
 
   const stateId = `historical:football-data:${competitionId}:${season}`;
-  const stateUrl = new URL("/rest/v1/provider_sync_state", env.SUPABASE_URL);
-  stateUrl.searchParams.set("select", "id,details");
-  stateUrl.searchParams.set("id", `eq.${stateId}`);
-  stateUrl.searchParams.set("limit", "1");
-  const stateResponse = await dbRequest(env, stateUrl.pathname + stateUrl.search);
+  const stateQuery = new URLSearchParams({
+    select: "id,details",
+    id: `eq.${stateId}`,
+    limit: "1"
+  });
+  const stateResponse = await dbRequest(env, `provider_sync_state?${stateQuery.toString()}`);
   if (!stateResponse.ok) throw new Error(`Historical sync state lookup failed (${stateResponse.status}).`);
   const stateRows = await stateResponse.json() as Array<{ id: string; details: Record<string, unknown> }>;
   if (stateRows[0]?.details?.complete === true) {
@@ -84,11 +85,12 @@ export async function backfillHistoricalSeason(
 
   // Restrict backfill to competitions already present in the platform's canonical catalog.
   const competitionKey = `football-data:${competitionId}`;
-  const competitionUrl = new URL("/rest/v1/competitions", env.SUPABASE_URL);
-  competitionUrl.searchParams.set("select", "id,name,country,tier,active");
-  competitionUrl.searchParams.set("id", `eq.${competitionKey}`);
-  competitionUrl.searchParams.set("limit", "1");
-  const competitionResponse = await dbRequest(env, competitionUrl.pathname + competitionUrl.search);
+  const competitionQuery = new URLSearchParams({
+    select: "id,name,country,tier,active",
+    id: `eq.${competitionKey}`,
+    limit: "1"
+  });
+  const competitionResponse = await dbRequest(env, `competitions?${competitionQuery.toString()}`);
   if (!competitionResponse.ok) throw new Error(`Competition lookup failed (${competitionResponse.status}).`);
   const competitions = await competitionResponse.json() as Array<{
     id: string; name: string; country: string | null; tier: number; active: boolean;
