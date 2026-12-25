@@ -22,19 +22,39 @@ function normalizeStatus(value = ""): ProviderFixture["status"] {
   return "unknown";
 }
 
-export async function fetchFootballDataFixtures(
-  date: string,
+function shiftDate(date: string, amount: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const value = new Date(Date.UTC(year, month - 1, day + amount));
+  return [value.getUTCFullYear(), String(value.getUTCMonth() + 1).padStart(2, "0"), String(value.getUTCDate()).padStart(2, "0")].join("-");
+}
+
+function localDate(value: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Algiers",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date(value));
+}
+
+/**
+ * Fetch one inclusive UTC-calendar range for all requested Algeria-local dates.
+ * football-data.org dateTo is inclusive; the surrounding dates protect UTC+1
+ * local-day boundaries, then exact local dates are selected after parsing.
+ */
+export async function fetchFootballDataFixturesForDates(
+  dates: string[],
   apiKey: string
 ): Promise<ProviderResult<ProviderFixture>> {
+  if (!dates.length) {
+    return { provider: "football-data", fetchedAt: new Date().toISOString(), fixtures: [], rawFixtureCount: 0, rejectedFixtureCount: 0 };
+  }
+  const sortedDates = [...new Set(dates)].sort();
+  const first = sortedDates[0];
+  const last = sortedDates[sortedDates.length - 1];
   const url = new URL("https://api.football-data.org/v4/matches");
-  const [year, month, day] = date.split("-").map(Number);
-  const previous = new Date(Date.UTC(year, month - 1, day - 1));
-  const next = new Date(Date.UTC(year, month - 1, day + 1));
-  const dateFrom = [previous.getUTCFullYear(), String(previous.getUTCMonth() + 1).padStart(2, "0"), String(previous.getUTCDate()).padStart(2, "0")].join("-");
-  const dateToExclusive = [next.getUTCFullYear(), String(next.getUTCMonth() + 1).padStart(2, "0"), String(next.getUTCDate()).padStart(2, "0")].join("-");
-  url.searchParams.set("dateFrom", dateFrom);
-  // football-data.org treats dateTo as exclusive; include the requested local day.
-  url.searchParams.set("dateTo", dateToExclusive);
+  url.searchParams.set("dateFrom", shiftDate(first, -1));
+  url.searchParams.set("dateTo", shiftDate(last, 1));
 
   const response = await fetch(url.toString(), {
     headers: { "X-Auth-Token": apiKey, "Accept": "application/json" }
@@ -50,14 +70,17 @@ export async function fetchFootballDataFixtures(
   }
 
   const raw = body.matches;
-  const localDay = (value: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
+  const requestedDates = new Set(sortedDates);
   const fixtures = raw.map((item): ProviderFixture | null => {
     const kickoffAt = item.utcDate;
     if (
-      !item.id || !item.competition?.id || !item.competition.name ||
-      !item.homeTeam?.id || !item.homeTeam.name ||
-      !item.awayTeam?.id || !item.awayTeam.name ||
-      !kickoffAt || !Number.isFinite(Date.parse(kickoffAt)) || localDay(kickoffAt) !== date
+      !Number.isInteger(item.id) || !Number.isInteger(item.competition?.id) ||
+      !item.competition?.name || !Number.isInteger(item.homeTeam?.id) ||
+      !item.homeTeam?.name || !Number.isInteger(item.awayTeam?.id) ||
+      !item.awayTeam?.name || !kickoffAt ||
+      !Number.isFinite(Date.parse(kickoffAt)) ||
+      item.homeTeam.id === item.awayTeam.id ||
+      !requestedDates.has(localDate(kickoffAt))
     ) return null;
 
     const homeScore = item.score?.fullTime?.home;
@@ -87,4 +110,12 @@ export async function fetchFootballDataFixtures(
     rawFixtureCount: raw.length,
     rejectedFixtureCount: raw.length - fixtures.length
   };
+}
+
+/** Backwards-compatible single-day adapter. */
+export async function fetchFootballDataFixtures(
+  date: string,
+  apiKey: string
+): Promise<ProviderResult<ProviderFixture>> {
+  return fetchFootballDataFixturesForDates([date], apiKey);
 }
