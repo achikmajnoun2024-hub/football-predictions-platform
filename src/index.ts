@@ -9,7 +9,6 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
   SPORTAPI_API_KEY?: string;
-  SPORTMONKS_API_KEY?: string;
 }
 
 const jsonHeaders = {
@@ -153,7 +152,6 @@ export default {
     const primaryOnlyEnv: Env = {
       ...env,
       SPORTAPI_API_KEY: undefined,
-      SPORTMONKS_API_KEY: undefined
     };
     ctx.waitUntil(syncTodaysFixtures(primaryOnlyEnv).then((result) => {
       console.log("Daily fixtures sync completed", result);
@@ -175,7 +173,6 @@ export default {
         databaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY),
         fixtureProviderConfigured: Boolean(env.FOOTBALL_DATA_API_KEY),
         sportApiConfigured: Boolean(env.SPORTAPI_API_KEY),
-        sportMonksConfigured: Boolean(env.SPORTMONKS_API_KEY),
         ingestionConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY && env.FOOTBALL_DATA_API_KEY)
       }), { headers: jsonHeaders });
     }
