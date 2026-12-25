@@ -18,6 +18,14 @@ export interface BacktestMetric {
   brierSkillScore?: number;
 }
 
+export interface CalibrationBand {
+  lowerBound: number;
+  upperBound: number;
+  predictions: number;
+  meanProbability: number;
+  observedHitRate: number;
+}
+
 export interface ChronologicalBacktestResult {
   method: "strict-chronological-no-future-data";
   modelVersion: "poisson-v1";
@@ -26,6 +34,7 @@ export interface ChronologicalBacktestResult {
   skippedForInsufficientData: number;
   overall: BacktestMetric | null;
   byMarket: Partial<Record<PredictionMarket, BacktestMetric>>;
+  calibrationByMarket: Partial<Record<PredictionMarket, CalibrationBand[]>>;
 }
 
 /**
@@ -104,11 +113,31 @@ export function runChronologicalBacktest(
   };
 
   const byMarket: Partial<Record<PredictionMarket, BacktestMetric>> = {};
+  const calibrationByMarket: Partial<Record<PredictionMarket, CalibrationBand[]>> = {};
   const markets: PredictionMarket[] = ["1X2", "DOUBLE_CHANCE", "OVER_UNDER", "BTTS", "CLEAN_SHEET"];
   for (const market of markets) {
     const marketSamples = samples.filter((sample) => sample.market === market);
     const result = metric(marketSamples, true);
     if (result) byMarket[market] = result;
+    if (marketSamples.length) {
+      const bands: CalibrationBand[] = [];
+      for (let lower = 0.60; lower < 1; lower += 0.05) {
+        const upper = Math.min(1, lower + 0.05);
+        const items = marketSamples.filter((sample) =>
+          sample.probability >= lower &&
+          (upper === 1 ? sample.probability <= upper : sample.probability < upper)
+        );
+        if (!items.length) continue;
+        bands.push({
+          lowerBound: Number(lower.toFixed(2)),
+          upperBound: Number(upper.toFixed(2)),
+          predictions: items.length,
+          meanProbability: items.reduce((sum, item) => sum + item.probability, 0) / items.length,
+          observedHitRate: items.filter((item) => item.won).length / items.length
+        });
+      }
+      calibrationByMarket[market] = bands;
+    }
   }
 
   return {
@@ -118,6 +147,7 @@ export function runChronologicalBacktest(
     predictionsIssued: samples.length,
     skippedForInsufficientData: finished.length - samples.length,
     overall: metric(samples),
-    byMarket
+    byMarket,
+    calibrationByMarket
   };
 }
