@@ -139,7 +139,10 @@ export default {
     ctx.waitUntil(syncTodaysFixtures(env).then((result) => {
       console.log("Daily fixtures sync completed", result);
     }).catch((error) => {
-      console.error("Daily fixtures sync failed", error);
+      console.error("Daily fixtures sync failed", {
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined
+      });
     }));
   },
   async fetch(request: Request, env: Env): Promise<Response> {
