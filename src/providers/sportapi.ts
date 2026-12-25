@@ -57,7 +57,7 @@ export async function fetchSportApiFixtures(
     homeTeamName: item.home_team,
     awayTeamId: String(item.away_id),
     awayTeamName: item.away_team,
-    kickoffAt: item.kickoff_utc || new Date(item.datetime || "").toISOString(),
+    kickoffAt: item.kickoff_utc || "",
     status: normalizeStatus(item.status),
     ...(item.home_score == null ? {} : { homeScore: item.home_score }),
     ...(item.away_score == null ? {} : { awayScore: item.away_score }),
