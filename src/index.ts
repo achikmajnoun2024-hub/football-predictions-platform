@@ -1,5 +1,6 @@
 import { algeriaDateKey } from "./domain/daily-fixtures";
 import { syncTodaysFixtures } from "./ingestion/sync";
+import { backfillHistoricalSeason } from "./ingestion/historical";
 
 export interface Env {
   APP_TIMEZONE: string;
@@ -9,6 +10,7 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
   SPORTAPI_API_KEY?: string;
+  HISTORICAL_SYNC_TOKEN?: string;
 }
 
 const jsonHeaders = {
@@ -171,6 +173,35 @@ export default {
         sportApiConfigured: Boolean(env.SPORTAPI_API_KEY),
         ingestionConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY && env.FOOTBALL_DATA_API_KEY)
       }), { headers: jsonHeaders });
+    }
+    if (url.pathname === "/api/admin/historical/backfill" && request.method === "POST") {
+      if (!env.HISTORICAL_SYNC_TOKEN) {
+        return new Response(JSON.stringify({ error: "Historical backfill is not configured." }), {
+          status: 503, headers: { ...jsonHeaders, "cache-control": "no-store" }
+        });
+      }
+      if (request.headers.get("authorization") !== `Bearer ${env.HISTORICAL_SYNC_TOKEN}`) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401, headers: { ...jsonHeaders, "cache-control": "no-store" }
+        });
+      }
+      const competitionId = url.searchParams.get("competition");
+      const season = Number(url.searchParams.get("season"));
+      if (!competitionId || !Number.isInteger(season)) {
+        return new Response(JSON.stringify({ error: "Provide competition and season query parameters." }), {
+          status: 400, headers: { ...jsonHeaders, "cache-control": "no-store" }
+        });
+      }
+      try {
+        const result = await backfillHistoricalSeason(env, competitionId, season);
+        return new Response(JSON.stringify(result), {
+          headers: { ...jsonHeaders, "cache-control": "no-store" }
+        });
+      } catch (error) {
+        return new Response(JSON.stringify({
+          error: error instanceof Error ? error.message : "Historical backfill failed."
+        }), { status: 502, headers: { ...jsonHeaders, "cache-control": "no-store" } });
+      }
     }
     if (url.pathname === "/api/matches/today" && request.method === "GET") {
       return getTodaysMatches(env);
