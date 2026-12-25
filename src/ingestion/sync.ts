@@ -71,8 +71,8 @@ async function syncSportApiSupplement(
   dates: string[],
   footballDataFixtures: Awaited<ReturnType<typeof fetchFootballDataFixtures>>["fixtures"],
   capturedAt: string
-): Promise<{ fetchedDates: number; matchedFixtures: number; skippedDates: number }> {
-  if (!env.SPORTAPI_API_KEY) return { fetchedDates: 0, matchedFixtures: 0, skippedDates: dates.length };
+): Promise<{ fetchedDates: number; matchedFixtures: number; skippedDates: number; enrichedFixtures: number; h2hFetched: number; teamProfilesFetched: number }> {
+  if (!env.SPORTAPI_API_KEY) return { fetchedDates: 0, matchedFixtures: 0, skippedDates: dates.length, enrichedFixtures: 0, h2hFetched: 0, teamProfilesFetched: 0 };
 
   const stateUrl = new URL("/rest/v1/provider_sync_state", env.SUPABASE_URL);
   stateUrl.searchParams.set("select", "id,synced_at");
@@ -246,6 +246,9 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   sportApiFetchedDates: number;
   sportApiMatchedFixtures: number;
   sportApiSkippedDates: number;
+  sportApiEnrichedFixtures: number;
+  sportApiH2hFetched: number;
+  sportApiTeamProfilesFetched: number;
 }> {
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.FOOTBALL_DATA_API_KEY) {
     throw new Error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or FOOTBALL_DATA_API_KEY Worker secrets.");
@@ -317,6 +320,9 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     saved: matches.length,
     sportApiFetchedDates: sportApi.fetchedDates,
     sportApiMatchedFixtures: sportApi.matchedFixtures,
-    sportApiSkippedDates: sportApi.skippedDates
+    sportApiSkippedDates: sportApi.skippedDates,
+    sportApiEnrichedFixtures: sportApi.enrichedFixtures,
+    sportApiH2hFetched: sportApi.h2hFetched,
+    sportApiTeamProfilesFetched: sportApi.teamProfilesFetched
   };
 }
