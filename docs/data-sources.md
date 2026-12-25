@@ -15,6 +15,7 @@
 - Auth header: `X-Api-Key`.
 - Supplies an independent fixture feed and basic match status/score fields.
 - The adapter uses `kickoff_utc`; it does not parse timezone-naive `datetime` as UTC.
+- The scheduled job queries three consecutive provider-calendar dates to cover CET/CEST versus Algeria-local day boundaries, then retains only fixtures whose UTC kickoff maps to today or tomorrow in Algeria.
 - Secondary fixtures are linked to football-data.org records only by unambiguous ordered team-name and kickoff-time matching.
 - SportAPI data is saved as a secondary snapshot and never overwrites canonical match records.
 - The scheduled job does not call per-match H2H, team profile, events, lineup or statistics endpoints.
@@ -22,8 +23,8 @@
 ## Request and storage policy
 - Credentials stay in Cloudflare Worker secrets.
 - Provider calls run server-side, not per website visitor.
-- The scheduled job runs every 15 minutes with a bounded number of requests.
-- SportAPI's documented free plan currently states 1,000 requests/day and 7,000/month; actual account limits and terms must be checked in the provider dashboard.
+- The scheduled job runs every 30 minutes.
+- Three SportAPI fixture requests per run means at most 144 requests/day and about 4,464 in a 31-day month, below the currently documented free-tier limits of 1,000/day and 7,000/month. Verify the user's account plan and quota dashboard before relying on these limits.
 - Hashes are compared with the latest stored provider snapshot so unchanged payloads are not inserted repeatedly.
 - Respect provider rate limits and do not retry quota-exhausted responses.
 - Preserve football-data.org as the canonical record if the secondary provider fails.
