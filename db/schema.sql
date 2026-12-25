@@ -1,7 +1,8 @@
--- Initial schema foundation. Apply through a managed PostgreSQL migration.
-create extension if not exists pgcrypto;
+-- Football predictions platform: initial database schema.
+-- Public clients can read the published football data only.
+-- All writes and provider snapshots remain server-side.
 
-create table if not exists competitions (
+create table if not exists public.competitions (
   id text primary key,
   name text not null,
   country text,
@@ -10,18 +11,18 @@ create table if not exists competitions (
   created_at timestamptz not null default now()
 );
 
-create table if not exists teams (
+create table if not exists public.teams (
   id text primary key,
   name text not null,
   country text,
   created_at timestamptz not null default now()
 );
 
-create table if not exists matches (
+create table if not exists public.matches (
   id text primary key,
-  competition_id text references competitions(id),
-  home_team_id text not null references teams(id),
-  away_team_id text not null references teams(id),
+  competition_id text references public.competitions(id),
+  home_team_id text not null references public.teams(id),
+  away_team_id text not null references public.teams(id),
   kickoff_at timestamptz not null,
   status text not null default 'scheduled',
   home_score smallint,
@@ -31,22 +32,23 @@ create table if not exists matches (
   updated_at timestamptz not null default now(),
   constraint distinct_teams check (home_team_id <> away_team_id)
 );
-create index if not exists matches_kickoff_idx on matches(kickoff_at);
-create index if not exists matches_competition_idx on matches(competition_id);
+create index if not exists matches_kickoff_idx on public.matches(kickoff_at);
+create index if not exists matches_competition_idx on public.matches(competition_id);
 
-create table if not exists data_snapshots (
+create table if not exists public.data_snapshots (
   id uuid primary key default gen_random_uuid(),
-  match_id text not null references matches(id),
+  match_id text not null references public.matches(id),
   provider text not null,
   captured_at timestamptz not null default now(),
   payload jsonb not null,
   payload_hash text not null
 );
-create index if not exists data_snapshots_match_time_idx on data_snapshots(match_id, captured_at desc);
+create index if not exists data_snapshots_match_time_idx
+  on public.data_snapshots(match_id, captured_at desc);
 
-create table if not exists predictions (
+create table if not exists public.predictions (
   id uuid primary key default gen_random_uuid(),
-  match_id text not null references matches(id),
+  match_id text not null references public.matches(id),
   market text not null,
   selection text not null,
   probability numeric(6,5) not null check (probability >= 0 and probability <= 1),
@@ -54,10 +56,43 @@ create table if not exists predictions (
   explanation jsonb not null default '[]'::jsonb,
   issued_at timestamptz not null,
   model_version text not null,
-  data_snapshot_id uuid not null references data_snapshots(id),
+  data_snapshot_id uuid not null references public.data_snapshots(id),
   outcome text check (outcome in ('won','lost','void')),
   settled_at timestamptz,
   created_at timestamptz not null default now(),
-  unique(match_id)
+  constraint one_prediction_per_match unique(match_id)
 );
-create index if not exists predictions_issued_at_idx on predictions(issued_at desc);
+create index if not exists predictions_issued_at_idx
+  on public.predictions(issued_at desc);
+
+-- Enable RLS on every exposed table.
+alter table public.competitions enable row level security;
+alter table public.teams enable row level security;
+alter table public.matches enable row level security;
+alter table public.data_snapshots enable row level security;
+alter table public.predictions enable row level security;
+
+-- No browser writes. The server uses its private service credential.
+revoke all on table
+  public.competitions, public.teams, public.matches,
+  public.data_snapshots, public.predictions
+from anon, authenticated;
+
+grant select on table
+  public.competitions, public.teams, public.matches, public.predictions
+to anon, authenticated;
+
+create policy "Public can read active competitions"
+  on public.competitions for select to anon, authenticated
+  using (active = true);
+create policy "Public can read teams"
+  on public.teams for select to anon, authenticated
+  using (true);
+create policy "Public can read matches"
+  on public.matches for select to anon, authenticated
+  using (true);
+create policy "Public can read predictions"
+  on public.predictions for select to anon, authenticated
+  using (true);
+
+-- data_snapshots intentionally has no client grants or policies.
