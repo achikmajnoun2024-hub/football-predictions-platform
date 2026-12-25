@@ -27,7 +27,10 @@ export async function fetchFootballDataFixtures(
   apiKey: string
 ): Promise<ProviderResult<ProviderFixture>> {
   const url = new URL("https://api.football-data.org/v4/matches");
-  url.searchParams.set("dateFrom", date);
+  const [year, month, day] = date.split("-").map(Number);
+  const previous = new Date(Date.UTC(year, month - 1, day - 1));
+  const dateFrom = [previous.getUTCFullYear(), String(previous.getUTCMonth() + 1).padStart(2, "0"), String(previous.getUTCDate()).padStart(2, "0")].join("-");
+  url.searchParams.set("dateFrom", dateFrom);
   url.searchParams.set("dateTo", date);
 
   const response = await fetch(url.toString(), {
@@ -44,13 +47,14 @@ export async function fetchFootballDataFixtures(
   }
 
   const raw = body.matches;
+  const localDay = (value: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(value));
   const fixtures = raw.map((item): ProviderFixture | null => {
     const kickoffAt = item.utcDate;
     if (
       !item.id || !item.competition?.id || !item.competition.name ||
       !item.homeTeam?.id || !item.homeTeam.name ||
       !item.awayTeam?.id || !item.awayTeam.name ||
-      !kickoffAt || !Number.isFinite(Date.parse(kickoffAt))
+      !kickoffAt || !Number.isFinite(Date.parse(kickoffAt)) || localDay(kickoffAt) !== date
     ) return null;
 
     const homeScore = item.score?.fullTime?.home;
