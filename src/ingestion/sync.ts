@@ -46,6 +46,20 @@ async function insertSnapshots(env: SyncEnv, rows: unknown[]): Promise<void> {
 }
 
 
+async function fetchSportApiJson(path: string, apiKey: string): Promise<Record<string, unknown>> {
+  const response = await fetch(`https://sportapi.ai/api/${path}`, {
+    headers: { "X-Api-Key": apiKey, "Accept": "application/json" }
+  });
+  if (!response.ok) {
+    throw new Error(`SportAPI ${path} failed: HTTP ${response.status}`);
+  }
+  const body = await response.json() as Record<string, unknown>;
+  if (body.success === false) {
+    throw new Error(typeof body.error === "string" ? body.error : `SportAPI ${path} returned an error`);
+  }
+  return body;
+}
+
 function normalizeTeamName(value: string): string {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
     .replace(/\b(fc|cf|afc|sc|ac|club)\b/g, "")
@@ -62,7 +76,7 @@ async function syncSportApiSupplement(
 
   const stateUrl = new URL("/rest/v1/provider_sync_state", env.SUPABASE_URL);
   stateUrl.searchParams.set("select", "id,synced_at");
-  stateUrl.searchParams.set("id", `in.(${dates.map((d) => `sportapi-fixtures-${d}`).join(",")})`);
+  stateUrl.searchParams.set("id", `in.(${dates.map((d) => `sportapi-fixtures-v2-${d}`).join(",")})`);
   const stateResponse = await fetch(stateUrl.toString(), {
     headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY!, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` }
   });
@@ -79,7 +93,7 @@ async function syncSportApiSupplement(
   let skippedDates = 0;
 
   for (const date of dates) {
-    const stateId = `sportapi-fixtures-${date}`;
+    const stateId = `sportapi-fixtures-v2-${date}`;
     if (recent.has(stateId)) {
       skippedDates++;
       continue;
@@ -115,13 +129,73 @@ async function syncSportApiSupplement(
         fixture: sportFixture,
         matchedBy: "normalized-home-away-teams-and-kickoff"
       };
+      const matchId = `football-data:${matched.providerMatchId}`;
       sportSnapshots.push({
-        match_id: `football-data:${matched.providerMatchId}`,
+        match_id: matchId,
         provider: "sportapi",
         captured_at: capturedAt,
         payload,
         payload_hash: await sha256(JSON.stringify(payload))
       });
+
+      // Historical head-to-head is useful before kickoff and is fetched once per fixture.
+      try {
+        const h2h = await fetchSportApiJson(
+          `fixtures/h2h/${sportFixture.homeTeamId}/${sportFixture.awayTeamId}`,
+          env.SPORTAPI_API_KEY
+        );
+        const h2hPayload = {
+          provider: "sportapi",
+          resource: "head_to_head",
+          providerMatchId: sportFixture.providerMatchId,
+          data: h2h
+        };
+        enrichmentSnapshots.push({
+          match_id: matchId,
+          provider: "sportapi-h2h",
+          captured_at: capturedAt,
+          payload: h2hPayload,
+          payload_hash: await sha256(JSON.stringify(h2hPayload))
+        });
+        h2hFetched++;
+      } catch (error) {
+        console.error("SportAPI H2H enrichment failed", {
+          matchId,
+          message: error instanceof Error ? error.message : String(error)
+        });
+      }
+
+      // Team profiles include recent matches and league context; cache each team per run.
+      for (const teamId of [sportFixture.homeTeamId, sportFixture.awayTeamId]) {
+        let profile = teamProfileCache.get(teamId);
+        if (!profile) {
+          try {
+            profile = await fetchSportApiJson(`teams/${teamId}`, env.SPORTAPI_API_KEY);
+            teamProfileCache.set(teamId, profile);
+            teamProfilesFetched++;
+          } catch (error) {
+            console.error("SportAPI team profile enrichment failed", {
+              teamId,
+              message: error instanceof Error ? error.message : String(error)
+            });
+            continue;
+          }
+        }
+        const teamPayload = {
+          provider: "sportapi",
+          resource: "team_profile",
+          teamId,
+          data: profile
+        };
+        enrichmentSnapshots.push({
+          match_id: matchId,
+          provider: "sportapi-team",
+          captured_at: capturedAt,
+          payload: teamPayload,
+          payload_hash: await sha256(JSON.stringify(teamPayload))
+        });
+      }
+      enrichedFixtures++;
     }
 
     await insertSnapshots(env, sportSnapshots);
@@ -139,7 +213,7 @@ async function syncSportApiSupplement(
     }]);
   }
 
-  return { fetchedDates, matchedFixtures, skippedDates };
+  return { fetchedDates, matchedFixtures, skippedDates, enrichedFixtures, h2hFetched, teamProfilesFetched };
 }
 
 async function sha256(value: string): Promise<string> {
@@ -214,7 +288,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   }));
   await insertSnapshots(env, snapshots);
 
-  let sportApi = { fetchedDates: 0, matchedFixtures: 0, skippedDates: 0 };
+  let sportApi = { fetchedDates: 0, matchedFixtures: 0, skippedDates: 0, enrichedFixtures: 0, h2hFetched: 0, teamProfilesFetched: 0 };
   if (env.SPORTAPI_API_KEY) {
     try {
       sportApi = await syncSportApiSupplement(env, [date, tomorrow], fixtures, fetchedAt);
