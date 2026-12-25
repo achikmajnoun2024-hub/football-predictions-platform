@@ -220,6 +220,8 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     }
   }
 
+  sportApiFixtures = [...new Map(sportApiFixtures.map((fixture) => [fixture.providerMatchId, fixture])).values()];
+
   const competitions = [...new Map(primaryFixtures.map((fixture) => [fixture.competitionId, {
     id: `football-data:${fixture.competitionId}`,
     name: fixture.competitionName,
