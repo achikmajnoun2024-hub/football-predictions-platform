@@ -120,10 +120,14 @@ export async function backfillHistoricalSeason(
     m.homeTeam.id !== m.awayTeam.id
   );
 
-  const teams = [...new Map(valid.flatMap((m) => [
-    [String(m.homeTeam!.id), { id: `football-data:${m.homeTeam!.id}`, name: m.homeTeam!.name, country: null }],
-    [String(m.awayTeam!.id), { id: `football-data:${m.awayTeam!.id}`, name: m.awayTeam!.name, country: null }]
-  ])).values()];
+  const teamMap = new Map<string, { id: string; name: string; country: null }>();
+  for (const match of valid) {
+    const homeId = String(match.homeTeam!.id);
+    const awayId = String(match.awayTeam!.id);
+    teamMap.set(homeId, { id: `football-data:${homeId}`, name: match.homeTeam!.name!, country: null });
+    teamMap.set(awayId, { id: `football-data:${awayId}`, name: match.awayTeam!.name!, country: null });
+  }
+  const teams = [...teamMap.values()];
 
   const matches = valid.map((m) => ({
     id: `football-data:${m.id}`,
