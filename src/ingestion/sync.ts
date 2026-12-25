@@ -5,6 +5,7 @@ export interface SyncEnv {
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
+  SPORTAPI_API_KEY?: string;
 }
 
 async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<void> {
