@@ -34,6 +34,8 @@ create table if not exists public.matches (
 );
 create index if not exists matches_kickoff_idx on public.matches(kickoff_at);
 create index if not exists matches_competition_idx on public.matches(competition_id);
+create index if not exists matches_home_team_id_idx on public.matches(home_team_id);
+create index if not exists matches_away_team_id_idx on public.matches(away_team_id);
 
 create table if not exists public.data_snapshots (
   id uuid primary key default gen_random_uuid(),
@@ -45,6 +47,8 @@ create table if not exists public.data_snapshots (
 );
 create index if not exists data_snapshots_match_time_idx
   on public.data_snapshots(match_id, captured_at desc);
+create index if not exists data_snapshots_match_provider_time_idx
+  on public.data_snapshots(match_id, provider, captured_at desc);
 
 create table if not exists public.predictions (
   id uuid primary key default gen_random_uuid(),
@@ -64,6 +68,8 @@ create table if not exists public.predictions (
 );
 create index if not exists predictions_issued_at_idx
   on public.predictions(issued_at desc);
+create index if not exists predictions_data_snapshot_id_idx
+  on public.predictions(data_snapshot_id);
 
 -- Enable RLS on every exposed table.
 alter table public.competitions enable row level security;
