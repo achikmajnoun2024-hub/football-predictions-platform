@@ -251,9 +251,9 @@ export function predictWithPoisson(
   const awayDefenseRate = (awayTeam.awayConceded + leagueHomeAverage * priorMatches) /
     (awayTeam.awayWeight + priorMatches) / leagueHomeAverage;
   const awayAttackRate = (awayTeam.awayScored + leagueAwayAverage * priorMatches) /
-    (awayTeam.awayMatches + priorMatches) / leagueAwayAverage;
+    (awayTeam.awayWeight + priorMatches) / leagueAwayAverage;
   const homeDefenseRate = (homeTeam.homeConceded + leagueAwayAverage * priorMatches) /
-    (homeTeam.homeMatches + priorMatches) / leagueAwayAverage;
+    (homeTeam.homeWeight + priorMatches) / leagueAwayAverage;
 
   const expectedHomeGoals = Math.max(0.15, Math.min(4.5,
     leagueHomeAverage * homeAttackRate * awayDefenseRate));
