@@ -65,6 +65,8 @@ interface WeightedStats {
   matches: number;
   homeMatches: number;
   awayMatches: number;
+  homeWeight: number;
+  awayWeight: number;
   homeScored: number;
   homeConceded: number;
   awayScored: number;
@@ -194,7 +196,7 @@ export function predictWithPoisson(
 
   const stats = new Map<string, WeightedStats>();
   const emptyStats = (): WeightedStats => ({
-    matches: 0, homeMatches: 0, awayMatches: 0,
+    matches: 0, homeMatches: 0, awayMatches: 0, homeWeight: 0, awayWeight: 0,
     homeScored: 0, homeConceded: 0, awayScored: 0, awayConceded: 0,
     allScored: 0, allConceded: 0, allMatches: 0
   });
@@ -214,6 +216,7 @@ export function predictWithPoisson(
     const home = stats.get(match.homeTeamId) ?? emptyStats();
     home.matches++;
     home.homeMatches++;
+    home.homeWeight += weight;
     home.homeScored += homeGoals * weight;
     home.homeConceded += awayGoals * weight;
     home.allScored += homeGoals * weight;
@@ -224,6 +227,7 @@ export function predictWithPoisson(
     const away = stats.get(match.awayTeamId) ?? emptyStats();
     away.matches++;
     away.awayMatches++;
+    away.awayWeight += weight;
     away.awayScored += awayGoals * weight;
     away.awayConceded += homeGoals * weight;
     away.allScored += awayGoals * weight;
@@ -243,9 +247,9 @@ export function predictWithPoisson(
   const priorMatches = 6;
 
   const homeAttackRate = (homeTeam.homeScored + leagueHomeAverage * priorMatches) /
-    (homeTeam.homeMatches + priorMatches) / leagueHomeAverage;
+    (homeTeam.homeWeight + priorMatches) / leagueHomeAverage;
   const awayDefenseRate = (awayTeam.awayConceded + leagueHomeAverage * priorMatches) /
-    (awayTeam.awayMatches + priorMatches) / leagueHomeAverage;
+    (awayTeam.awayWeight + priorMatches) / leagueHomeAverage;
   const awayAttackRate = (awayTeam.awayScored + leagueAwayAverage * priorMatches) /
     (awayTeam.awayMatches + priorMatches) / leagueAwayAverage;
   const homeDefenseRate = (homeTeam.homeConceded + leagueAwayAverage * priorMatches) /
@@ -306,8 +310,8 @@ export function isPredictionCorrect(
       return false;
     case "OVER_UNDER": {
       const total = homeScore + awayScore;
-      const [direction, lineText] = prediction.selection.split("_");
-      const line = Number(lineText.replace(".", "."));
+      const [direction, ...lineParts] = prediction.selection.split("_");
+      const line = Number(lineParts.join("."));
       if (!Number.isFinite(line)) return false;
       return direction === "OVER" ? total > line : total < line;
     }
