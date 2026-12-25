@@ -47,8 +47,8 @@ async function insertSnapshots(env: SyncEnv, rows: unknown[]): Promise<void> {
 
 
 function normalizeTeamName(value: string): string {
-  return value.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase()
-    .replace(/\\b(fc|cf|afc|sc|ac|club)\\b/g, "")
+  return value.normalize("NFD").replace(/[\u0300-\\u036f]/g, "").toLowerCase()
+    .replace(/\b(fc|cf|afc|sc|ac|club)\b/g, "")
     .replace(/[^a-z0-9]/g, "");
 }
 
