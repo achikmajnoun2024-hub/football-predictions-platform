@@ -1,10 +1,13 @@
 import { algeriaDateKey } from "./domain/daily-fixtures";
+import { syncTodaysFixtures } from "./ingestion/sync";
 
 export interface Env {
   APP_TIMEZONE: string;
   APP_ENV: string;
   SUPABASE_URL?: string;
   SUPABASE_PUBLISHABLE_KEY?: string;
+  SUPABASE_SERVICE_ROLE_KEY?: string;
+  SPORTAPI_API_KEY?: string;
 }
 
 const jsonHeaders = {
@@ -132,6 +135,13 @@ async function getTodaysMatches(env: Env): Promise<Response> {
 }
 
 export default {
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(syncTodaysFixtures(env).then((result) => {
+      console.log("Daily fixtures sync completed", result);
+    }).catch((error) => {
+      console.error("Daily fixtures sync failed", error);
+    }));
+  },
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") {
@@ -140,7 +150,9 @@ export default {
         service: "football-predictions-platform",
         environment: env.APP_ENV,
         timezone: env.APP_TIMEZONE,
-        databaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY)
+        databaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY),
+        fixtureProviderConfigured: Boolean(env.SPORTAPI_API_KEY),
+        ingestionConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY && env.SPORTAPI_API_KEY)
       }), { headers: jsonHeaders });
     }
     if (url.pathname === "/api/matches/today" && request.method === "GET") {
