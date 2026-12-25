@@ -1,6 +1,5 @@
 import { algeriaDateKey } from "./domain/daily-fixtures";
 import { syncTodaysFixtures } from "./ingestion/sync";
-import { fetchFootballDataFixtures } from "./providers/football-data";
 
 export interface Env {
   APP_TIMEZONE: string;
@@ -158,38 +157,6 @@ export default {
         fixtureProviderConfigured: Boolean(env.FOOTBALL_DATA_API_KEY),
         ingestionConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY && env.FOOTBALL_DATA_API_KEY)
       }), { headers: jsonHeaders });
-    }
-    if (url.pathname === "/api/diagnostics/fixtures-tomorrow" && request.method === "GET") {
-      if (!env.FOOTBALL_DATA_API_KEY) {
-        return new Response(JSON.stringify({ error: "Football data provider is not configured." }), { status: 503, headers: jsonHeaders });
-      }
-      try {
-        const today = algeriaDateKey();
-        const [year, month, day] = today.split("-").map(Number);
-        const next = new Date(Date.UTC(year, month - 1, day + 1));
-        const date = [next.getUTCFullYear(), String(next.getUTCMonth() + 1).padStart(2, "0"), String(next.getUTCDate()).padStart(2, "0")].join("-");
-        const result = await fetchFootballDataFixtures(date, env.FOOTBALL_DATA_API_KEY);
-        return new Response(JSON.stringify({
-          test: "read-only",
-          requestedDate: date,
-          provider: result.provider,
-          rawReceived: result.rawFixtureCount ?? result.fixtures.length,
-          normalized: result.fixtures.length,
-          rejected: result.rejectedFixtureCount ?? 0,
-          sample: result.fixtures.slice(0, 5).map((fixture) => ({
-            competition: fixture.competitionName,
-            home: fixture.homeTeamName,
-            away: fixture.awayTeamName,
-            kickoffAt: fixture.kickoffAt,
-            status: fixture.status
-          }))
-        }), { headers: { ...jsonHeaders, "cache-control": "no-store" } });
-      } catch (error) {
-        return new Response(JSON.stringify({
-          test: "read-only",
-          error: error instanceof Error ? error.message : String(error)
-        }), { status: 502, headers: { ...jsonHeaders, "cache-control": "no-store" } });
-      }
     }
     if (url.pathname === "/api/matches/today" && request.method === "GET") {
       return getTodaysMatches(env);
