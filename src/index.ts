@@ -148,7 +148,7 @@ async function getTodaysMatches(env: Env): Promise<Response> {
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     // One bounded sync: one football-data request, two SportAPI fixture-list requests,
-    // and a small fixed number of batched Supabase requests. Sportmonks is not used.
+    // One bounded sync with a fixed provider and database request budget.
     ctx.waitUntil(syncTodaysFixtures(env).then((result) => {
       console.log("Daily fixtures sync completed", result);
     }).catch((error) => {
