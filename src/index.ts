@@ -148,7 +148,14 @@ async function getTodaysMatches(env: Env): Promise<Response> {
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(syncTodaysFixtures(env).then((result) => {
+    // Keep the scheduled invocation within a conservative Cloudflare subrequest budget.
+    // Supplemental providers are temporarily paused here; primary fixtures remain synced.
+    const primaryOnlyEnv: Env = {
+      ...env,
+      SPORTAPI_API_KEY: undefined,
+      SPORTMONKS_API_KEY: undefined
+    };
+    ctx.waitUntil(syncTodaysFixtures(primaryOnlyEnv).then((result) => {
       console.log("Daily fixtures sync completed", result);
     }).catch((error) => {
       console.error("Daily fixtures sync failed", {
