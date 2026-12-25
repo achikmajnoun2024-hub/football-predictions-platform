@@ -47,6 +47,15 @@ The first configured seasons are 2024 and 2025 (the 2024/25 and 2025/26 seasons)
 
 Send `Authorization: Bearer <HISTORICAL_SYNC_TOKEN>` as a request header. Never put the token in a URL, browser page, Git commit, or chat. Each request performs one provider season lookup; do not loop or automate requests until coverage and quota have been verified. A response with fewer than 50 completed, scored fixtures is rejected and is not marked complete.
 
+
+## Private Poisson forward test
+
+The scheduled Worker records a private prospective evaluation under the experiment key `2026-27-poisson-v1`. It runs after the fixture/data sync, considers scheduled fixtures in the next 48 hours, and uses only completed same-competition results from the preceding 730 days. It stores one immutable pre-kickoff record per match and links the exact football-data source snapshot used for that fixture.
+
+These records are written only to `experimental_predictions`, never to the public `predictions` table. The table has RLS enabled and no browser-role grants. A database function settles records after matches finish; cancelled matches are marked void. The public website does not display this experiment.
+
+Do not change the Poisson settings or overwrite an issued experiment record during the test. Review sample size, hit rate, Brier score, log loss, and calibration after a meaningful prospective sample has accumulated. This is a model-monitoring experiment, not a betting recommendation or a guarantee of performance.
+
 ## Product rules
 
 - Display fixtures for today and tomorrow using `Africa/Algiers`.
