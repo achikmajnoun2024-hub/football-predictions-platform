@@ -8,6 +8,7 @@ export interface Env {
   SUPABASE_PUBLISHABLE_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
+  SPORTAPI_API_KEY?: string;
 }
 
 const jsonHeaders = {
@@ -165,6 +166,7 @@ export default {
         timezone: env.APP_TIMEZONE,
         databaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY),
         fixtureProviderConfigured: Boolean(env.FOOTBALL_DATA_API_KEY),
+        sportApiConfigured: Boolean(env.SPORTAPI_API_KEY),
         ingestionConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY && env.FOOTBALL_DATA_API_KEY)
       }), { headers: jsonHeaders });
     }
