@@ -29,9 +29,12 @@ export async function fetchFootballDataFixtures(
   const url = new URL("https://api.football-data.org/v4/matches");
   const [year, month, day] = date.split("-").map(Number);
   const previous = new Date(Date.UTC(year, month - 1, day - 1));
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
   const dateFrom = [previous.getUTCFullYear(), String(previous.getUTCMonth() + 1).padStart(2, "0"), String(previous.getUTCDate()).padStart(2, "0")].join("-");
+  const dateToExclusive = [next.getUTCFullYear(), String(next.getUTCMonth() + 1).padStart(2, "0"), String(next.getUTCDate()).padStart(2, "0")].join("-");
   url.searchParams.set("dateFrom", dateFrom);
-  url.searchParams.set("dateTo", date);
+  // football-data.org treats dateTo as exclusive; include the requested local day.
+  url.searchParams.set("dateTo", dateToExclusive);
 
   const response = await fetch(url.toString(), {
     headers: { "X-Auth-Token": apiKey, "Accept": "application/json" }
