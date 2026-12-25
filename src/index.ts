@@ -111,8 +111,7 @@ async function getTodaysMatches(env: Env): Promise<Response> {
     "select",
     "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(name),away_team:teams!matches_away_team_id_fkey(name),predictions(market,selection,probability,confidence,issued_at)"
   );
-  endpoint.searchParams.set("kickoff_at", `gte.${start}`);
-  endpoint.searchParams.append("kickoff_at", `lt.${end}`);
+  endpoint.searchParams.set("and", `(kickoff_at.gte.${start},kickoff_at.lt.${end})`);
   endpoint.searchParams.set("order", "kickoff_at.asc");
   endpoint.searchParams.set("limit", "200");
 
