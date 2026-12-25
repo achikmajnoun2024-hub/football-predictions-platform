@@ -1,6 +1,7 @@
 import { algeriaDateKey } from "../domain/daily-fixtures";
-import { fetchFootballDataFixtures } from "../providers/football-data";
+import { fetchFootballDataFixturesForDates } from "../providers/football-data";
 import { fetchSportApiFixtures } from "../providers/sportapi";
+import type { ProviderFixture } from "../providers/contracts";
 
 export interface SyncEnv {
   SUPABASE_URL?: string;
@@ -9,14 +10,35 @@ export interface SyncEnv {
   SPORTAPI_API_KEY?: string;
 }
 
+type SnapshotRow = {
+  match_id: string;
+  provider: string;
+  captured_at: string;
+  payload: unknown;
+  payload_hash: string;
+};
+
+function requireDatabase(env: SyncEnv): { url: string; key: string } {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("Supabase server credentials are not configured.");
+  }
+  return { url: env.SUPABASE_URL.replace(/\/$/, ""), key: env.SUPABASE_SERVICE_ROLE_KEY };
+}
+
+async function supabaseFetch(env: SyncEnv, path: string, init: RequestInit = {}): Promise<Response> {
+  const { url, key } = requireDatabase(env);
+  const headers = new Headers(init.headers);
+  headers.set("apikey", key);
+  headers.set("Authorization", `Bearer ${key}`);
+  headers.set("Accept", "application/json");
+  return fetch(`${url}/rest/v1/${path}`, { ...init, headers });
+}
+
 async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<void> {
   if (!rows.length) return;
-  const url = new URL(`/rest/v1/${table}`, env.SUPABASE_URL);
-  url.searchParams.set("on_conflict", "id");
-  const response = await fetch(url.toString(), {
+  const response = await supabaseFetch(env, `${table}?on_conflict=id`, {
     method: "POST",
     headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY!,
       "Content-Type": "application/json",
       Prefer: "resolution=merge-duplicates,return=minimal"
     },
@@ -28,210 +50,9 @@ async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<voi
   }
 }
 
-async function insertSnapshots(env: SyncEnv, rows: unknown[]): Promise<void> {
-  if (!rows.length) return;
-  const response = await fetch(new URL("/rest/v1/data_snapshots", env.SUPABASE_URL), {
-    method: "POST",
-    headers: {
-      apikey: env.SUPABASE_SERVICE_ROLE_KEY!,
-      "Content-Type": "application/json",
-      Prefer: "return=minimal"
-    },
-    body: JSON.stringify(rows)
-  });
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`Supabase snapshot insert failed (${response.status}): ${detail.slice(0, 300)}`);
-  }
-}
-
-
-async function fetchSportApiJson(path: string, apiKey: string): Promise<Record<string, unknown>> {
-  const response = await fetch(`https://sportapi.ai/api/${path}`, {
-    headers: { "X-Api-Key": apiKey, "Accept": "application/json" }
-  });
-  if (!response.ok) {
-    throw new Error(`SportAPI ${path} failed: HTTP ${response.status}`);
-  }
-  const body = await response.json() as Record<string, unknown>;
-  if (body.success === false) {
-    throw new Error(typeof body.error === "string" ? body.error : `SportAPI ${path} returned an error`);
-  }
-  return body;
-}
-
-function normalizeTeamName(value: string): string {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-    .replace(/\b(fc|cf|afc|sc|ac|club)\b/g, "")
-    .replace(/[^a-z0-9]/g, "");
-}
-
-async function syncSportApiSupplement(
-  env: SyncEnv,
-  dates: string[],
-  footballDataFixtures: Awaited<ReturnType<typeof fetchFootballDataFixtures>>["fixtures"],
-  capturedAt: string
-): Promise<{ fetchedDates: number; matchedFixtures: number; skippedDates: number; enrichedFixtures: number; h2hFetched: number; teamProfilesFetched: number }> {
-  if (!env.SPORTAPI_API_KEY) return { fetchedDates: 0, matchedFixtures: 0, skippedDates: dates.length, enrichedFixtures: 0, h2hFetched: 0, teamProfilesFetched: 0 };
-
-  const stateUrl = new URL("/rest/v1/provider_sync_state", env.SUPABASE_URL);
-  stateUrl.searchParams.set("select", "id,synced_at");
-  stateUrl.searchParams.set("id", `in.(${dates.map((d) => `sportapi-fixtures-v2-${d}`).join(",")})`);
-  const stateResponse = await fetch(stateUrl.toString(), {
-    headers: { apikey: env.SUPABASE_SERVICE_ROLE_KEY!, Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}` }
-  });
-  if (!stateResponse.ok) {
-    throw new Error("SportAPI sync-state table is unavailable. Apply db/migrations/20261225_sportapi_sync_state.sql first.");
-  }
-  const stateRows = await stateResponse.json() as Array<{ id: string; synced_at: string }>;
-  const recent = new Set(stateRows.filter((row) =>
-    Date.now() - Date.parse(row.synced_at) < 20 * 60 * 60 * 1000
-  ).map((row) => row.id));
-
-  let fetchedDates = 0;
-  let matchedFixtures = 0;
-  let skippedDates = 0;
-  let enrichedFixtures = 0;
-  let h2hFetched = 0;
-  let teamProfilesFetched = 0;
-  const teamProfileCache = new Map<string, Record<string, unknown>>();
-
-  for (const date of dates) {
-    const stateId = `sportapi-fixtures-v2-${date}`;
-    if (recent.has(stateId)) {
-      skippedDates++;
-      continue;
-    }
-
-    const result = await fetchSportApiFixtures(date, env.SPORTAPI_API_KEY);
-    fetchedDates++;
-    const sportSnapshots: Array<Record<string, unknown>> = [];
-    const enrichmentSnapshots: Array<Record<string, unknown>> = [];
-
-    for (const sportFixture of result.fixtures) {
-      const home = normalizeTeamName(sportFixture.homeTeamName);
-      const away = normalizeTeamName(sportFixture.awayTeamName);
-      const kickoff = Date.parse(sportFixture.kickoffAt);
-      const candidates = footballDataFixtures
-        .filter((fixture) =>
-          normalizeTeamName(fixture.homeTeamName) === home &&
-          normalizeTeamName(fixture.awayTeamName) === away &&
-          Math.abs(Date.parse(fixture.kickoffAt) - kickoff) <= 4 * 60 * 60 * 1000
-        )
-        .sort((a, b) =>
-          Math.abs(Date.parse(a.kickoffAt) - kickoff) - Math.abs(Date.parse(b.kickoffAt) - kickoff)
-        );
-
-      if (!candidates.length) continue;
-      const bestDelta = Math.abs(Date.parse(candidates[0].kickoffAt) - kickoff);
-      const secondDelta = candidates[1] ? Math.abs(Date.parse(candidates[1].kickoffAt) - kickoff) : Infinity;
-      if (secondDelta - bestDelta < 5 * 60 * 1000) continue;
-
-      const matched = candidates[0];
-      const payload = {
-        provider: "sportapi",
-        providerMatchId: sportFixture.providerMatchId,
-        fixture: sportFixture,
-        matchedBy: "normalized-home-away-teams-and-kickoff"
-      };
-      const matchId = `football-data:${matched.providerMatchId}`;
-      sportSnapshots.push({
-        match_id: matchId,
-        provider: "sportapi",
-        captured_at: capturedAt,
-        payload,
-        payload_hash: await sha256(JSON.stringify(payload))
-      });
-
-      // Limit expensive per-fixture enrichment to two matches per Worker invocation.
-      // Base fixture snapshots are still saved for every confidently matched fixture.
-      if (enrichedFixtures < 2) {
-      // Historical head-to-head is useful before kickoff and is fetched once per fixture.
-      try {
-        const h2h = await fetchSportApiJson(
-          `fixtures/h2h/${sportFixture.homeTeamId}/${sportFixture.awayTeamId}`,
-          env.SPORTAPI_API_KEY
-        );
-        const h2hPayload = {
-          provider: "sportapi",
-          resource: "head_to_head",
-          providerMatchId: sportFixture.providerMatchId,
-          data: h2h
-        };
-        enrichmentSnapshots.push({
-          match_id: matchId,
-          provider: "sportapi-h2h",
-          captured_at: capturedAt,
-          payload: h2hPayload,
-          payload_hash: await sha256(JSON.stringify(h2hPayload))
-        });
-        h2hFetched++;
-      } catch (error) {
-        console.error("SportAPI H2H enrichment failed", {
-          matchId,
-          message: error instanceof Error ? error.message : String(error)
-        });
-      }
-
-      // Team profiles include recent matches and league context; cache each team per run.
-      for (const teamId of [sportFixture.homeTeamId, sportFixture.awayTeamId]) {
-        let profile = teamProfileCache.get(teamId);
-        if (!profile) {
-          try {
-            profile = await fetchSportApiJson(`teams/${teamId}`, env.SPORTAPI_API_KEY);
-            teamProfileCache.set(teamId, profile);
-            teamProfilesFetched++;
-          } catch (error) {
-            console.error("SportAPI team profile enrichment failed", {
-              teamId,
-              message: error instanceof Error ? error.message : String(error)
-            });
-            continue;
-          }
-        }
-        const teamPayload = {
-          provider: "sportapi",
-          resource: "team_profile",
-          teamId,
-          data: profile
-        };
-        enrichmentSnapshots.push({
-          match_id: matchId,
-          provider: "sportapi-team",
-          captured_at: capturedAt,
-          payload: teamPayload,
-          payload_hash: await sha256(JSON.stringify(teamPayload))
-        });
-      }
-      enrichedFixtures++;
-      }
-    }
-
-    await insertSnapshots(env, sportSnapshots);
-    await insertSnapshots(env, enrichmentSnapshots);
-    matchedFixtures += sportSnapshots.length;
-
-    await upsert(env, "provider_sync_state", [{
-      id: stateId,
-      synced_at: capturedAt,
-      details: {
-        provider: "sportapi",
-        requestedDate: date,
-        received: result.fixtures.length,
-        matched: sportSnapshots.length,
-        enrichedFixtures,
-        h2hFetched,
-        teamProfilesFetched
-      }
-    }]);
-  }
-
-  return { fetchedDates, matchedFixtures, skippedDates, enrichedFixtures, h2hFetched, teamProfilesFetched };
-}
-
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function addDays(date: string, amount: number): string {
@@ -240,93 +61,233 @@ function addDays(date: string, amount: number): string {
   return [value.getUTCFullYear(), String(value.getUTCMonth() + 1).padStart(2, "0"), String(value.getUTCDate()).padStart(2, "0")].join("-");
 }
 
+function localDate(value: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Algiers",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date(value));
+}
+
+function normalizeTeamName(value: string): string {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
+    .replace(/\b(the|fc|cf|afc|sc|ac|club)\b/g, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+/** Only link a secondary-provider fixture when both team identities and kickoff are unambiguous. */
+function matchSecondaryFixture(
+  secondary: ProviderFixture,
+  primaryFixtures: ProviderFixture[]
+): ProviderFixture | null {
+  const home = normalizeTeamName(secondary.homeTeamName);
+  const away = normalizeTeamName(secondary.awayTeamName);
+  const kickoff = Date.parse(secondary.kickoffAt);
+  if (!home || !away || !Number.isFinite(kickoff)) return null;
+
+  const candidates = primaryFixtures
+    .filter((primary) =>
+      normalizeTeamName(primary.homeTeamName) === home &&
+      normalizeTeamName(primary.awayTeamName) === away &&
+      Math.abs(Date.parse(primary.kickoffAt) - kickoff) <= 2 * 60 * 60 * 1000
+    )
+    .map((fixture) => ({
+      fixture,
+      delta: Math.abs(Date.parse(fixture.kickoffAt) - kickoff)
+    }))
+    .sort((a, b) => a.delta - b.delta);
+
+  if (!candidates.length) return null;
+  if (candidates.length > 1 && candidates[1].delta - candidates[0].delta < 10 * 60 * 1000) return null;
+  return candidates[0].fixture;
+}
+
+async function buildSnapshot(
+  matchId: string,
+  provider: "football-data" | "sportapi",
+  payload: unknown,
+  capturedAt: string
+): Promise<SnapshotRow> {
+  return {
+    match_id: matchId,
+    provider,
+    captured_at: capturedAt,
+    payload,
+    payload_hash: await sha256(JSON.stringify(payload))
+  };
+}
+
+/** Read the latest known hashes in one bounded query to avoid inserting identical snapshots every run. */
+async function insertChangedSnapshots(env: SyncEnv, rows: SnapshotRow[]): Promise<number> {
+  if (!rows.length) return 0;
+
+  const matchIds = [...new Set(rows.map((row) => row.match_id))];
+  const query = new URLSearchParams();
+  query.set("select", "match_id,provider,payload_hash,captured_at");
+  query.set("match_id", `in.(${matchIds.join(",")})`);
+  query.set("provider", "in.(football-data,sportapi)");
+  query.set("order", "captured_at.desc");
+  query.set("limit", "1000");
+
+  const existingResponse = await supabaseFetch(env, `data_snapshots?${query.toString()}`);
+  if (!existingResponse.ok) {
+    const detail = await existingResponse.text();
+    throw new Error(`Supabase snapshot lookup failed (${existingResponse.status}): ${detail.slice(0, 300)}`);
+  }
+
+  const existing = await existingResponse.json() as Array<{
+    match_id: string;
+    provider: string;
+    payload_hash: string;
+  }>;
+  const latest = new Map<string, string>();
+  for (const row of existing) {
+    const key = `${row.match_id}| ${row.provider}`;
+    if (!latest.has(key)) latest.set(key, row.payload_hash);
+  }
+
+  const changed = rows.filter((row) =>
+    latest.get(`${row.match_id}| ${row.provider}`) !== row.payload_hash
+  );
+  if (!changed.length) return 0;
+
+  const response = await supabaseFetch(env, "data_snapshots", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Prefer: "return=minimal"
+    },
+    body: JSON.stringify(changed)
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Supabase snapshot insert failed (${response.status}): ${detail.slice(0, 300)}`);
+  }
+  return changed.length;
+}
+
 export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   date: string;
   tomorrow: string;
+  footballDataRequests: number;
+  sportApiRequests: number;
   rawReceived: number;
   normalized: number;
   rejected: number;
   saved: number;
-  sportApiFetchedDates: number;
   sportApiMatchedFixtures: number;
-  sportApiSkippedDates: number;
-  sportApiEnrichedFixtures: number;
-  sportApiH2hFetched: number;
-  sportApiTeamProfilesFetched: number;
+  sportApiUnmatchedFixtures: number;
+  snapshotsInserted: number;
+  snapshotsUnchanged: number;
 }> {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY || !env.FOOTBALL_DATA_API_KEY) {
-    throw new Error("Missing SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY or FOOTBALL_DATA_API_KEY Worker secrets.");
-  }
+  requireDatabase(env);
+  if (!env.FOOTBALL_DATA_API_KEY) throw new Error("FOOTBALL_DATA_API_KEY is not configured.");
 
   const date = algeriaDateKey();
   const tomorrow = addDays(date, 1);
-  const results = await Promise.all([
-    fetchFootballDataFixtures(date, env.FOOTBALL_DATA_API_KEY),
-    fetchFootballDataFixtures(tomorrow, env.FOOTBALL_DATA_API_KEY)
-  ]);
-  const fixtures = [...results[0].fixtures, ...results[1].fixtures];
-  const fetchedAt = new Date().toISOString();
+  const targetDates = [date, tomorrow];
+  const capturedAt = new Date().toISOString();
 
-  const competitions = [...new Map(fixtures.map((f) => [f.competitionId, {
-    id: `football-data:${f.competitionId}`, name: f.competitionName,
-    country: f.country ?? null, tier: 3, active: true
-  }])).values()];
-  const teams = [...new Map(fixtures.flatMap((f) => [
-    [f.homeTeamId, { id: `football-data:${f.homeTeamId}`, name: f.homeTeamName }],
-    [f.awayTeamId, { id: `football-data:${f.awayTeamId}`, name: f.awayTeamName }]
-  ])).values()].map((team) => ({ ...team, country: null }));
+  // One primary-provider request covers both local dates.
+  const primaryResult = await fetchFootballDataFixturesForDates(targetDates, env.FOOTBALL_DATA_API_KEY);
+  const primaryFixtures = primaryResult.fixtures;
 
-  await upsert(env, "competitions", competitions);
-  await upsert(env, "teams", teams);
-
-  const matches = fixtures.map((f) => ({
-    id: `football-data:${f.providerMatchId}`,
-    competition_id: `football-data:${f.competitionId}`,
-    home_team_id: `football-data:${f.homeTeamId}`,
-    away_team_id: `football-data:${f.awayTeamId}`,
-    kickoff_at: f.kickoffAt,
-    status: f.status,
-    home_score: f.homeScore ?? null,
-    away_score: f.awayScore ?? null,
-    source_updated_at: f.updatedAt ?? fetchedAt
-  }));
-  await upsert(env, "matches", matches);
-
-  const snapshots = await Promise.all(fixtures.map(async (fixture) => {
-    const payload = JSON.stringify(fixture);
-    return {
-      match_id: `football-data:${fixture.providerMatchId}`,
-      provider: "football-data",
-      captured_at: fetchedAt,
-      payload: fixture,
-      payload_hash: await sha256(payload)
-    };
-  }));
-  await insertSnapshots(env, snapshots);
-
-  let sportApi = { fetchedDates: 0, matchedFixtures: 0, skippedDates: 0, enrichedFixtures: 0, h2hFetched: 0, teamProfilesFetched: 0 };
+  // SportAPI is called only for fixture lists. No per-match H2H/profile/detail fan-out.
+  // Two date requests every 15 minutes remain below the documented free monthly allowance.
+  let sportApiFixtures: ProviderFixture[] = [];
+  let sportApiRequests = 0;
   if (env.SPORTAPI_API_KEY) {
-    try {
-      sportApi = await syncSportApiSupplement(env, [date, tomorrow], fixtures, fetchedAt);
-    } catch (error) {
-      console.error("SportAPI supplemental sync failed; football-data fixtures remain available.", {
-        message: error instanceof Error ? error.message : String(error)
-      });
+    const results = await Promise.allSettled(
+      targetDates.map((targetDate) => fetchSportApiFixtures(targetDate, env.SPORTAPI_API_KEY!))
+    );
+    sportApiRequests = targetDates.length;
+    for (const result of results) {
+      if (result.status === "fulfilled") {
+        sportApiFixtures.push(...result.value.fixtures.filter((fixture) =>
+          targetDates.includes(localDate(fixture.kickoffAt))
+        ));
+      } else {
+        console.error("SportAPI fixture-list request failed; football-data remains authoritative.", {
+          message: result.reason instanceof Error ? result.reason.message : String(result.reason)
+        });
+      }
     }
   }
 
+  const competitions = [...new Map(primaryFixtures.map((fixture) => [fixture.competitionId, {
+    id: `football-data:${fixture.competitionId}`,
+    name: fixture.competitionName,
+    country: fixture.country ?? null,
+    tier: 3,
+    active: true
+  }])).values()];
+
+  const teams = [...new Map(primaryFixtures.flatMap((fixture) => [
+    [fixture.homeTeamId, { id: `football-data:${fixture.homeTeamId}`, name: fixture.homeTeamName }],
+    [fixture.awayTeamId, { id: `football-data:${fixture.awayTeamId}`, name: fixture.awayTeamName }]
+  ])).values()].map((team) => ({ ...team, country: null }));
+
+  const matches = primaryFixtures.map((fixture) => ({
+    id: `football-data:${fixture.providerMatchId}`,
+    competition_id: `football-data:${fixture.competitionId}`,
+    home_team_id: `football-data:${fixture.homeTeamId}`,
+    away_team_id: `football-data:${fixture.awayTeamId}`,
+    kickoff_at: fixture.kickoffAt,
+    status: fixture.status,
+    home_score: fixture.homeScore ?? null,
+    away_score: fixture.awayScore ?? null,
+    source_updated_at: fixture.updatedAt ?? capturedAt
+  }));
+
+  // Stable order: parent rows first, then matches, then immutable source snapshots.
+  await upsert(env, "competitions", competitions);
+  await upsert(env, "teams", teams);
+  await upsert(env, "matches", matches);
+
+  const snapshots: SnapshotRow[] = [];
+  for (const fixture of primaryFixtures) {
+    snapshots.push(await buildSnapshot(
+      `football-data:${fixture.providerMatchId}`,
+      "football-data",
+      fixture,
+      capturedAt
+    ));
+  }
+
+  let sportApiMatchedFixtures = 0;
+  for (const fixture of sportApiFixtures) {
+    const primary = matchSecondaryFixture(fixture, primaryFixtures);
+    if (!primary) continue;
+    sportApiMatchedFixtures++;
+    snapshots.push(await buildSnapshot(
+      `football-data:${primary.providerMatchId}`,
+      "sportapi",
+      {
+        provider: "sportapi",
+        providerMatchId: fixture.providerMatchId,
+        linkedPrimaryProvider: "football-data",
+        linkedPrimaryMatchId: primary.providerMatchId,
+        linkedBy: "normalized-home-away-team-names-and-kickoff-within-2-hours",
+        fixture
+      },
+      capturedAt
+    ));
+  }
+
+  const snapshotsInserted = await insertChangedSnapshots(env, snapshots);
   return {
     date,
     tomorrow,
-    rawReceived: results.reduce((sum, result) => sum + (result.rawFixtureCount ?? result.fixtures.length), 0),
-    normalized: fixtures.length,
-    rejected: results.reduce((sum, result) => sum + (result.rejectedFixtureCount ?? 0), 0),
+    footballDataRequests: 1,
+    sportApiRequests,
+    rawReceived: primaryResult.rawFixtureCount ?? primaryFixtures.length,
+    normalized: primaryFixtures.length,
+    rejected: primaryResult.rejectedFixtureCount ?? 0,
     saved: matches.length,
-    sportApiFetchedDates: sportApi.fetchedDates,
-    sportApiMatchedFixtures: sportApi.matchedFixtures,
-    sportApiSkippedDates: sportApi.skippedDates,
-    sportApiEnrichedFixtures: sportApi.enrichedFixtures,
-    sportApiH2hFetched: sportApi.h2hFetched,
-    sportApiTeamProfilesFetched: sportApi.teamProfilesFetched
+    sportApiMatchedFixtures,
+    sportApiUnmatchedFixtures: Math.max(0, sportApiFixtures.length - sportApiMatchedFixtures),
+    snapshotsInserted,
+    snapshotsUnchanged: snapshots.length - snapshotsInserted
   };
 }
