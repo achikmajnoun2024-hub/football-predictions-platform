@@ -8,3 +8,6 @@ enabled = true
 [vars]
 APP_TIMEZONE = "Africa/Algiers"
 APP_ENV = "development"
+
+[triggers]
+crons = ["*/30 * * * *"]
