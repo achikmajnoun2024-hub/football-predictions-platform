@@ -33,8 +33,19 @@ Store credentials only as Cloudflare Worker secrets:
 - `SUPABASE_SERVICE_ROLE_KEY` (server-side ingestion only; never expose it)
 - `FOOTBALL_DATA_API_KEY`
 - `SPORTAPI_API_KEY` (optional secondary provider)
+- `HISTORICAL_SYNC_TOKEN` (protects the manual historical-results backfill endpoint)
 
 Do not add provider keys to GitHub, browser code, HTML, or chat messages.
+
+## Historical results backfill
+
+Historical results are imported one competition and one season per request from the football-data.org competition matches endpoint. Only completed fixtures with full-time scores are saved. The endpoint is protected by the `HISTORICAL_SYNC_TOKEN` secret and records completed work in `provider_sync_state` to avoid repeating successful imports.
+
+The first configured seasons are 2024 and 2025 (the 2024/25 and 2025/26 seasons). The requested competition must already exist in the canonical `competitions` table. Invoke the endpoint with an authenticated **POST** request:
+
+`/api/admin/historical/backfill?competition=2016&season=2024`
+
+Send `Authorization: Bearer <HISTORICAL_SYNC_TOKEN>` as a request header. Never put the token in a URL, browser page, Git commit, or chat. Each request performs one provider season lookup; do not loop or automate requests until coverage and quota have been verified. A response with fewer than 50 completed, scored fixtures is rejected and is not marked complete.
 
 ## Product rules
 
