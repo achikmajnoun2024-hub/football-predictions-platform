@@ -22,8 +22,7 @@ if (inputIndex >= 0) {
   const inputPath = process.argv[inputIndex + 1];
   if (!inputPath) throw new Error("Usage: npm run backtest -- --input path/to/matches.json");
   rows = JSON.parse(await readFile(resolve(root, inputPath), "utf8"));
-} else {
-  // Deterministic smoke dataset only; use --input with exported historical results for real evaluation.
+} else if (process.argv.includes("--smoke")) {
   rows = [];
   const teams = Array.from({ length: 12 }, (_, i) => "team-" + i);
   for (let i = 0; i < 180; i++) {
@@ -44,4 +43,4 @@ if (!Array.isArray(rows) || rows.some(x => !x || typeof x.id !== "string" || typ
   throw new Error("Input must be a JSON array of HistoricalResult rows.");
 }
 const result = runPredictionComparison(rows);
-console.log(JSON.stringify({ input: inputIndex >= 0 ? process.argv[inputIndex + 1] : "deterministic-smoke-data", result }, null, 2));
+console.log(JSON.stringify({ input: inputIndex >= 0 ? process.argv[inputIndex + 1] : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "data/backtest/league-history.json", result }, null, 2));
