@@ -367,7 +367,10 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   ]);
   const parameterSensitivity = [...sensitivityCompetitions].filter(competitionId => competitionFixtures.has(competitionId)).sort().flatMap(competitionId => {
     const byVariant = parameterSamples.get(competitionId) ?? new Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number }>>();
-    return parameterVariants.map(variant => {
+    const applicableVariants = competitionId.startsWith("xgmind:")
+      ? parameterVariants.filter(variant => variant.key === "baseline" || variant.key.startsWith("xgBlend"))
+      : parameterVariants.filter(variant => !variant.key.startsWith("xgBlend"));
+    return applicableVariants.map(variant => {
       const rows = byVariant.get(variant.key) ?? [];
       const split = Math.floor(rows.length * 0.7);
       const training = rows.slice(0, split), holdout = rows.slice(split);
