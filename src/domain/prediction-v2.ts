@@ -80,9 +80,9 @@ const DEFAULTS: Required<EngineV2Options> = {
   rho: -0.06,
   sharedGoalRate: 0,
   estimateSharedGoalRate: false,
-  // 50% xG blend is the most robust cross-league setting on the independent holdout.
-  // If no historical xG is supplied, the model automatically falls back to goal-only strengths.
-  xgBlend: 0.5
+  // Keep xG disabled by default until its blend weight is confirmed on a
+  // fresh, untouched validation period. Experiments pass xgBlend explicitly.
+  xgBlend: 0
 };
 
 type WeightedTeam = {
