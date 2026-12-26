@@ -111,9 +111,20 @@ function round(v: number): number {
   return Number(clamp(v, 0, 1).toFixed(6));
 }
 
+const ELO_CACHE_LIMIT = 128;
+const eloCache = new Map<string, Map<string, number>>();
+
 function eloRatings(history: HistoricalResult[], k: number): Map<string, number> {
   const ratings = new Map<string, number>();
-  const ordered = history.slice().sort((a, b) => Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt));
+  // Backtests and the production history query are normally chronological.
+  // Preserve that fast path and sort only if the caller supplies unordered rows.
+  let ordered = history;
+  for (let i = 1; i < history.length; i++) {
+    if (Date.parse(history[i - 1].kickoffAt) > Date.parse(history[i].kickoffAt)) {
+      ordered = history.slice().sort((a, b) => Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt));
+      break;
+    }
+  }
   for (const match of ordered) {
     const home = ratings.get(match.homeTeamId) ?? 1500;
     const away = ratings.get(match.awayTeamId) ?? 1500;
@@ -333,7 +344,18 @@ export function predictMatchV2(
   let expectedAway = leagueAway * awayAttack * homeDefence;
 
   // Elo is derived chronologically from the same pre-kickoff training sample.
-  const ratings = eloRatings(history, cfg.eloK);
+  // Elo history is identical for all fixtures in the same competition/date.
+  // Cache the expensive chronological rating pass with a bounded LRU-like map.
+  const eloKey = [
+    fixture.competitionId, knowledgeDay, cfg.eloK, history.length,
+    history[0]?.id ?? "", history[history.length - 1]?.id ?? ""
+  ].join("|");
+  let ratings = eloCache.get(eloKey);
+  if (!ratings) {
+    ratings = eloRatings(history, cfg.eloK);
+    eloCache.set(eloKey, ratings);
+    if (eloCache.size > ELO_CACHE_LIMIT) eloCache.delete(eloCache.keys().next().value!);
+  }
   const eloDifference = (ratings.get(fixture.homeTeamId) ?? 1500) -
     (ratings.get(fixture.awayTeamId) ?? 1500);
   const eloFactor = clamp(eloDifference * cfg.eloGoalScale, -0.22, 0.22);
