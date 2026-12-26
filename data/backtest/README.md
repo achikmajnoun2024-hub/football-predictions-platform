@@ -10,3 +10,14 @@ Source: https://github.com/openfootball/football.json
 For conservative chronological evaluation, imported fixtures use date-only timestamps at 12:00 UTC. This deliberately treats all matches on the same calendar date within a competition as simultaneous, preventing one result from leaking into another same-day prediction when reliable kickoff time zones are unavailable. Matches without a full-time score are excluded.
 
 These fixed fixtures are used only for reproducible offline model evaluation. They are not read by the live Worker and do not modify Supabase production data. The OpenFootball source is volunteer-maintained; coverage and completeness can vary by league and season.
+
+## V2.1 probability calibration
+
+The research branch adds Platt-calibrated probabilities for totals (each line), BTTS and each team's clean-sheet probability. Calibration parameters were fitted on the first 70% of the chronological per-selection samples (5,040 samples) and evaluated on the later 30% (2,161 samples). The untouched holdout showed lower Brier score and LogLoss for the calibrated outputs across those selections. Accuracy is unchanged because calibration adjusts probabilities, not the selected outcome.
+
+Example holdout changes:
+- BTTS: Brier 0.24711 → 0.24429; LogLoss 0.68750 → 0.68166.
+- Over 2.5: Brier 0.24728 → 0.24429; LogLoss 0.68802 → 0.68155.
+- Home clean sheet: Brier 0.18210 → 0.18093; LogLoss 0.54517 → 0.54338.
+
+1X2 temperature scaling was evaluated separately; it slightly improved LogLoss but worsened multiclass Brier, so it was not enabled. 1X2, double chance, draw-no-bet and correct-score probabilities remain raw pending a better validated method.
