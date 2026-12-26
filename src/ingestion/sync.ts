@@ -80,6 +80,23 @@ async function backfillOneTeamLogo(env: SyncEnv): Promise<TeamLogoBackfillResult
     { headers: { "X-Api-Key": env.SPORTAPI_API_KEY, "Accept": "application/json" } }
   );
   if (!profileResponse.ok) {
+    if (profileResponse.status === 404) {
+      const missingResponse = await supabaseFetch(env, "team_logo_backfill?on_conflict=team_id", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=minimal"
+        },
+        body: JSON.stringify({
+          team_id: candidate.id,
+          status: "no_logo",
+          logo_file: null,
+          checked_at: new Date().toISOString()
+        })
+      });
+      if (!missingResponse.ok) throw new Error("Could not save missing team profile status.");
+      return { checked: true, found: false };
+    }
     // Do not mark transient failures as completed; the next scheduled cycle can retry.
     throw new Error(`SportAPI team profile lookup failed (${profileResponse.status}).`);
   }
@@ -401,7 +418,15 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   await upsert(env, "teams", teams);
   await upsert(env, "matches", matches);
 
-  const teamLogoBackfill = await backfillOneTeamLogo(env);
+  let teamLogoBackfill: TeamLogoBackfillResult = { checked: false, found: false };
+  try {
+    teamLogoBackfill = await backfillOneTeamLogo(env);
+  } catch (error) {
+    // Logo enrichment must never interrupt fixture sync, snapshots, or predictions.
+    console.error("Team logo backfill failed; the next cycle can retry.", {
+      message: error instanceof Error ? error.message : String(error)
+    });
+  }
 
   const snapshots: SnapshotRow[] = [];
   for (const fixture of primaryFixtures) {
