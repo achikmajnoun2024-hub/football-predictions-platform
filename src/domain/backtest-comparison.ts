@@ -200,6 +200,12 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     m.status === "finished" && Number.isInteger(m.homeScore) && m.homeScore! >= 0 &&
     Number.isInteger(m.awayScore) && m.awayScore! >= 0 && Number.isFinite(Date.parse(m.kickoffAt))
   ).slice().sort((a,b) => Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt));
+  const finishedByCompetition = new Map<string, HistoricalResult[]>();
+  for (const match of finished) {
+    const competitionRows = finishedByCompetition.get(match.competitionId) ?? [];
+    competitionRows.push(match);
+    finishedByCompetition.set(match.competitionId, competitionRows);
+  }
   const v1Samples: BinarySample[] = [];
   const v2Samples: BinarySample[] = [];
   const commonV1: BinarySample[] = [];
@@ -230,10 +236,11 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       homeTeamId: fixture.homeTeamId, awayTeamId: fixture.awayTeamId,
       kickoffAt: fixture.kickoffAt
     };
-    // Both production model functions receive the same immutable historical source.
-    // Their own strict kickoff filters exclude this fixture and simultaneous games.
-    const v1 = predictWithPoisson(target, finished);
-    const v2 = predictMatchV2(target, finished);
+    // Pre-partitioning avoids rescanning unrelated leagues for every fixture.
+    // Both model functions still apply their own strict temporal and competition filters.
+    const competitionHistory = finishedByCompetition.get(fixture.competitionId) ?? [];
+    const v1 = predictWithPoisson(target, competitionHistory);
+    const v2 = predictMatchV2(target, competitionHistory);
     if (v1) {
       const sample = { probability: v1.probability, won: isPredictionCorrect(v1 as CandidatePrediction, fixture.homeScore!, fixture.awayScore!), market: v1.market };
       v1Samples.push({ ...sample, kickoffAt: fixture.kickoffAt });
@@ -256,7 +263,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       const probs: [number,number,number] = [v2.homeWin, v2.draw, v2.awayWin];
       const actual = fixture.homeScore! > fixture.awayScore! ? 0 : fixture.homeScore === fixture.awayScore ? 1 : 2;
       for (const variant of parameterVariants) {
-        const model = variant.key === "baseline" ? v2 : predictMatchV2(target, finished, undefined, variant.options);
+        const model = variant.key === "baseline" ? v2 : predictMatchV2(target, competitionHistory, undefined, variant.options);
         if (!model) continue;
         const byVariant = parameterSamples.get(fixture.competitionId) ?? new Map();
         const rows = byVariant.get(variant.key) ?? [];
