@@ -39,10 +39,22 @@ if (inputIndex >= 0) {
     });
   }
 } else {
-  rows = JSON.parse(await readFile(resolve(root, "data/backtest/league-history.json"), "utf8"));
+  const legacy = JSON.parse(await readFile(resolve(root, "data/backtest/league-history.json"), "utf8"));
+  const additionalFiles = [
+    "data/backtest/openfootball-en-1.json",
+    "data/backtest/openfootball-de-1.json",
+    "data/backtest/openfootball-es-1.json",
+    "data/backtest/openfootball-it-1.json",
+    "data/backtest/openfootball-fr-1.json"
+  ];
+  const additional = (await Promise.all(additionalFiles.map(path =>
+    readFile(resolve(root, path), "utf8").then(JSON.parse)
+  ))).flat();
+  // Avoid duplicating the legacy Premier League competition; retain its Championship history.
+  rows = legacy.filter(match => match.competitionId !== "football-data:2016").concat(additional);
 }
 if (!Array.isArray(rows) || rows.some(x => !x || typeof x.id !== "string" || typeof x.competitionId !== "string")) {
   throw new Error("Input must be a JSON array of HistoricalResult rows.");
 }
 const result = runPredictionComparison(rows);
-console.log(JSON.stringify({ input: inputIndex >= 0 ? process.argv[inputIndex + 1] : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "data/backtest/league-history.json", result }, null, 2));
+console.log(JSON.stringify({ input: inputIndex >= 0 ? process.argv[inputIndex + 1] : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "combined-legacy-championship-and-openfootball-top-five", result }, null, 2));
