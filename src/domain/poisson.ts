@@ -16,6 +16,19 @@ export interface HistoricalResult {
   status: string;
   homeScore: number | null;
   awayScore: number | null;
+  /** Optional historical xG and match statistics; never target-match inputs. */
+  xgHome?: number;
+  xgAway?: number;
+  halfTimeHomeScore?: number;
+  halfTimeAwayScore?: number;
+  shotsHome?: number;
+  shotsAway?: number;
+  shotsOnTargetHome?: number;
+  shotsOnTargetAway?: number;
+  cornersHome?: number;
+  cornersAway?: number;
+  possessionHome?: number;
+  possessionAway?: number;
 }
 
 export interface UpcomingFixture {
