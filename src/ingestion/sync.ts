@@ -71,27 +71,52 @@ function localDate(value: string): string {
 }
 
 function normalizeTeamName(value: string): string {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-    .replace(/\b(the|fc|cf|afc|sc|ac|club)\b/g, "")
+  return value.normalize("NFD").replace(/\\p{M}/gu, "").toLowerCase()
+    .replace(/\\b(the|fc|cf|afc|sc|ac|club|football|futebol)\\b/g, "")
     .replace(/[^a-z0-9]/g, "");
 }
 
-/** Only link a secondary-provider fixture when both team identities and kickoff are unambiguous. */
+// Explicit aliases only: fuzzy matching can incorrectly merge different clubs.
+const TEAM_ALIASES: Record<string, string> = {
+  santaclara: "cdsantaclara",
+  cdsantaclara: "cdsantaclara",
+  cdsantaclarafutebol: "cdsantaclara",
+  estrela: "cfestreladaamadora",
+  estrelaamadora: "cfestreladaamadora",
+  cfestrela: "cfestreladaamadora",
+  cfestreladaamadora: "cfestreladaamadora"
+};
+
+function canonicalTeamName(value: string): string {
+  const normalized = normalizeTeamName(value);
+  return TEAM_ALIASES[normalized] ?? normalized;
+}
+
+function normalizeCountry(value?: string): string {
+  return (value ?? "").normalize("NFD").replace(/\\p{M}/gu, "")
+    .toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** Link only when both canonical team identities, country (when known), and kickoff agree. */
 function matchSecondaryFixture(
   secondary: ProviderFixture,
   primaryFixtures: ProviderFixture[]
 ): ProviderFixture | null {
-  const home = normalizeTeamName(secondary.homeTeamName);
-  const away = normalizeTeamName(secondary.awayTeamName);
+  const home = canonicalTeamName(secondary.homeTeamName);
+  const away = canonicalTeamName(secondary.awayTeamName);
   const kickoff = Date.parse(secondary.kickoffAt);
   if (!home || !away || !Number.isFinite(kickoff)) return null;
 
+  const secondaryCountry = normalizeCountry(secondary.country);
   const candidates = primaryFixtures
-    .filter((primary) =>
-      normalizeTeamName(primary.homeTeamName) === home &&
-      normalizeTeamName(primary.awayTeamName) === away &&
-      Math.abs(Date.parse(primary.kickoffAt) - kickoff) <= 2 * 60 * 60 * 1000
-    )
+    .filter((primary) => {
+      const primaryCountry = normalizeCountry(primary.country);
+      const countryAgrees = !secondaryCountry || !primaryCountry || secondaryCountry === primaryCountry;
+      return countryAgrees &&
+        canonicalTeamName(primary.homeTeamName) === home &&
+        canonicalTeamName(primary.awayTeamName) === away &&
+        Math.abs(Date.parse(primary.kickoffAt) - kickoff) <= 2 * 60 * 60 * 1000;
+    })
     .map((fixture) => ({
       fixture,
       delta: Math.abs(Date.parse(fixture.kickoffAt) - kickoff)
