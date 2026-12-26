@@ -83,6 +83,7 @@ const TEAM_ALIASES: Record<string, string> = {
   cdsantaclarafutebol: "cdsantaclara",
   estrela: "cfestreladaamadora",
   estrelaamadora: "cfestreladaamadora",
+  estreladaamadora: "cfestreladaamadora",
   cfestrela: "cfestreladaamadora",
   cfestreladaamadora: "cfestreladaamadora"
 };
