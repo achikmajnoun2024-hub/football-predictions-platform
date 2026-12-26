@@ -19,6 +19,11 @@ const jsonHeaders = {
   "cache-control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300"
 };
 
+const noStoreJsonHeaders = {
+  "content-type": "application/json; charset=utf-8",
+  "cache-control": "no-store, no-cache, must-revalidate"
+};
+
 const page = `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
@@ -152,7 +157,7 @@ function day(label,items){return '<section class="day"><h3 class="day-head">'+la
 async function load(){
  const target=document.getElementById('matches'),badge=document.getElementById('connection');
  try{
-  const res=await fetch('/api/matches/today');const data=await res.json();if(!res.ok)throw new Error(data.error||'تعذر تحميل المباريات');
+  const res=await fetch('/api/matches/today',{cache:'no-store'});const data=await res.json();if(!res.ok)throw new Error(data.error||'تعذر تحميل المباريات');
   badge.innerHTML='<i class="dot"></i><span>البيانات متصلة</span>';
   const all=Array.isArray(data.matches)?data.matches:[];
   target.innerHTML=day('مباريات اليوم',all.filter(x=>key(x.kickoff_at)===todayKey))+day('مباريات الغد',all.filter(x=>key(x.kickoff_at)===tomorrowKey));
@@ -213,13 +218,21 @@ async function getTodaysMatches(env: Env): Promise<Response> {
     }), { status: 502, headers: jsonHeaders });
   }
 
-  const matches = await upstream.json();
+  const received = await upstream.json() as Array<{ kickoff_at?: string }>;
+  const today = algeriaDateKey();
+  const tomorrow = addCalendarDays(today, 1);
+  // Defensively enforce the Algeria calendar window even if an upstream/cache layer returns stale rows.
+  const matches = Array.isArray(received) ? received.filter((match) => {
+    if (!match.kickoff_at) return false;
+    const day = algeriaDateKey(new Date(match.kickoff_at));
+    return day === today || day === tomorrow;
+  }) : [];
   return new Response(JSON.stringify({
-    date: algeriaDateKey(),
-    tomorrow: addCalendarDays(algeriaDateKey(), 1),
+    date: today,
+    tomorrow,
     timezone: "Africa/Algiers",
     matches
-  }), { headers: jsonHeaders });
+  }), { headers: noStoreJsonHeaders });
 }
 
 export default {
