@@ -6,8 +6,10 @@ export interface ProviderFixture {
   country?: string;
   homeTeamId: string;
   homeTeamName: string;
+  homeTeamCrest?: string;
   awayTeamId: string;
   awayTeamName: string;
+  awayTeamCrest?: string;
   kickoffAt: string;
   status: "scheduled" | "live" | "finished" | "postponed" | "cancelled" | "unknown";
   homeScore?: number;
