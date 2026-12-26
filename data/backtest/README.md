@@ -21,16 +21,17 @@ On 2026-12-26, the OpenFootball 2026/27 files for the five major leagues contain
 
 These fixed fixtures are used only for reproducible offline model evaluation. They are not read by the live Worker and do not modify Supabase production data. The OpenFootball source is volunteer-maintained; coverage and completeness can vary by league and season.
 
-## V2.1 probability calibration
+## V2.4 probability calibration
 
-The research branch adds Platt-calibrated probabilities for totals (each line), BTTS and each team's clean-sheet probability. Calibration parameters were fitted on the first 70% of the chronological per-selection samples (5,040 samples) and evaluated on the later 30% (2,161 samples). The untouched holdout showed lower Brier score and LogLoss for the calibrated outputs across those selections. Accuracy is unchanged because calibration adjusts probabilities, not the selected outcome.
+Platt calibration for totals, BTTS and clean-sheet markets was refitted on the first 70% of the expanded 79,397-match dataset (49,378 training samples) and evaluated on a later 21,254-prediction holdout. Splits are blocked by calendar day, so fixtures on the same date cannot cross between training and holdout. Accuracy is unchanged by Platt calibration; it adjusts probabilities, not the selected outcome.
 
 Example holdout changes:
-- BTTS: Brier 0.24711 → 0.24429; LogLoss 0.68750 → 0.68166.
-- Over 2.5: Brier 0.24728 → 0.24429; LogLoss 0.68802 → 0.68155.
-- Home clean sheet: Brier 0.18210 → 0.18093; LogLoss 0.54517 → 0.54338.
+- BTTS: Brier 0.249269 → 0.246575; LogLoss 0.691879 → 0.686251.
+- Over 2.5: Brier 0.246536 → 0.244283; LogLoss 0.686733 → 0.681579.
+- Home clean sheet: Brier 0.206276 → 0.204783; LogLoss 0.600990 → 0.597622.
+- Away clean sheet: Brier 0.170607 → 0.169423; LogLoss 0.520158 → 0.517691.
 
-A regularized multiclass vector-scaling diagnostic is also included for 1X2. It learns one shared log-probability slope and class-specific biases using only the chronological training partition, then reports Brier score and log loss on the untouched later partition. This is a calibration experiment, not an accuracy guarantee; it remains outside the prediction engine until it improves holdout metrics consistently.
+A regularized multiclass vector scaler is also exposed as a separate 1X2 alternative. It learns one shared log-probability slope and class-specific biases using only the earlier training partition, then reports metrics on the untouched later holdout. Raw 1X2 probabilities remain available and primary.
 
 1X2 temperature scaling was evaluated separately; it improved LogLoss but did not improve all multiclass metrics consistently. A regularized global vector scaler was fitted on the first 70% of the 79,397-match dataset using day-blocked chronological splits, then evaluated on an untouched 21,254-prediction holdout. Raw 1X2 changed from 48.47% accuracy / 0.616327 Brier / 1.027126 LogLoss to 48.64% / 0.614725 / 1.024569 after vector scaling. The gain is modest and league-level results are mixed, so V2.4 exposes calibrated 1X2 as a separate alternative while preserving raw home/draw/away probabilities. Double chance, draw-no-bet and correct-score probabilities remain raw.
 

@@ -178,17 +178,19 @@ function makeGrid(homeRate: number, awayRate: number, max: number, rho: number, 
 }
 
 type PlattCalibration = { intercept: number; slope: number };
+// Platt parameters fitted on 49,378 earlier samples and evaluated on a day-blocked
+// 21,254-prediction holdout from the expanded 79,397-match historical dataset.
 const OVER_CALIBRATION: Record<string, PlattCalibration> = {
-  "OVER_0_5": { intercept: 1.4370878829542328, slope: 0.5055262246884953 },
-  "OVER_1_5": { intercept: 0.5453794416308319, slope: 0.5763818394966292 },
-  "OVER_2_5": { intercept: 0.07096113922838852, slope: 0.5758720038955786 },
-  "OVER_3_5": { intercept: -0.3574969036110101, slope: 0.5592230286053739 },
-  "OVER_4_5": { intercept: -0.8728903891978221, slope: 0.4991583760571177 }
+  "OVER_0_5": { intercept: 1.1386222411830085, slope: 0.5598154629697366 },
+  "OVER_1_5": { intercept: 0.4976885670006196, slope: 0.5144857127154875 },
+  "OVER_2_5": { intercept: 0.02492150885848924, slope: 0.4716571572234784 },
+  "OVER_3_5": { intercept: -0.42918731241924096, slope: 0.5140059178912972 },
+  "OVER_4_5": { intercept: -0.8590894736320847, slope: 0.5142700726394323 }
 };
-const BTTS_CALIBRATION: PlattCalibration = { intercept: 0.14528497648971134, slope: 0.4742823801531223 };
+const BTTS_CALIBRATION: PlattCalibration = { intercept: 0.0739443945607606, slope: 0.42619881946928634 };
 const CLEAN_SHEET_CALIBRATION: Record<string, PlattCalibration> = {
-  "HOME_TEAM": { intercept: -0.3325608226766165, slope: 0.7035373213266612 },
-  "AWAY_TEAM": { intercept: -0.1861274753061872, slope: 0.8955313679145646 }
+  "HOME_TEAM": { intercept: -0.3067193238959009, slope: 0.6274317803691254 },
+  "AWAY_TEAM": { intercept: -0.3227185558798164, slope: 0.7493891070777134 }
 };
 
 function platt(probability: number, calibration: PlattCalibration): number {
