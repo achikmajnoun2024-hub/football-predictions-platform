@@ -285,10 +285,15 @@ export function predictMatchV2(
   if (!Number.isFinite(target) || !fixture.id || !fixture.competitionId ||
       !fixture.homeTeamId || !fixture.awayTeamId || fixture.homeTeamId === fixture.awayTeamId) return null;
 
+  const targetDay = new Date(target).toISOString().slice(0, 10);
   const cutoff = target - cfg.maxHistoryDays * 86_400_000;
-  const history = source.filter(m => m.competitionId === fixture.competitionId &&
-    m.id !== fixture.id && valid(m) && Date.parse(m.kickoffAt) < target &&
-    Date.parse(m.kickoffAt) >= cutoff);
+  const history = source.filter(m => {
+    if (m.competitionId !== fixture.competitionId || m.id === fixture.id || !valid(m)) return false;
+    const kickoff = Date.parse(m.kickoffAt);
+    // A final score may not be known at the next kickoff on the same UTC date.
+    // Exclude the entire target date to make pre-match history leakage-safe.
+    return kickoff >= cutoff && new Date(kickoff).toISOString().slice(0, 10) < targetDay;
+  });
   if (history.length < cfg.minCompetitionMatches) return null;
 
   let homeGoals = 0, awayGoals = 0, homeAwayProduct = 0, totalWeight = 0;
