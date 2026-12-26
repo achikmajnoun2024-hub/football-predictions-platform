@@ -106,16 +106,20 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       if (selected) v2Samples.push({ probability: selected.probability, won: outcome(selected, fixture.homeScore!, fixture.awayScore!) });
     }
     if (v1 && v2) {
-      const s1 = { probability: v1.probability, won: isPredictionCorrect(v1 as CandidatePrediction, fixture.homeScore!, fixture.awayScore!) };
-      const candidates = v2.predictions.filter(p =>
-        V1_MARKETS.has(p.market as PredictionMarket) &&
-        (p.market !== "OVER_UNDER" || V1_LINES.has(p.selection)) &&
-        p.probability >= 0.62
-      ).sort((a,b) => b.probability - a.probability);
-      const selected = candidates[0];
-      if (selected) {
-        commonV1.push(s1);
-        commonV2.push({ probability: selected.probability, won: outcome(selected, fixture.homeScore!, fixture.awayScore!) });
+      // Compare the exact same event/market/selection from both models.
+      // This avoids comparing, for example, V1's BTTS pick against V2's 1X2 pick.
+      const matching = v2.predictions.find(p =>
+        p.market === v1.market && p.selection === v1.selection
+      );
+      if (matching) {
+        commonV1.push({
+          probability: v1.probability,
+          won: isPredictionCorrect(v1 as CandidatePrediction, fixture.homeScore!, fixture.awayScore!)
+        });
+        commonV2.push({
+          probability: matching.probability,
+          won: outcome(matching, fixture.homeScore!, fixture.awayScore!)
+        });
       }
     }
   }
