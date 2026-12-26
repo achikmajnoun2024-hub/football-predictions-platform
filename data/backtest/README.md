@@ -28,4 +28,6 @@ The backtest now reports a separate chronological 1X2 evaluation for each compet
 
 The parameter sensitivity report also compares two additional Dixon-Coles low-score correction settings (rho = 0 and rho = -0.12) against the baseline rho = -0.06. These are diagnostic alternatives only; the production research model default remains unchanged until a setting shows repeatable improvement on untouched chronological holdouts.
 
+The parameter sensitivity report additionally benchmarks a bivariate-Poisson score grid with fixed shared-goal rates (0.05, 0.10, 0.15) and a pre-kickoff empirical-covariance estimate. The shared component changes score dependence while preserving each side's expected-goal marginal. These variants remain experimental and are not used by the default model unless chronological validation supports them.
+
 Expected-goals diagnostics are calculated on the later 30% of each competition's V2 forecasts: home/away MAE, RMSE and signed bias. Positive bias means the model over-predicts goals; negative bias means it under-predicts. These diagnostics are not used to tune or change the live model. League-specific parameters must only be considered after adequate sample sizes and repeatable holdout improvements.
