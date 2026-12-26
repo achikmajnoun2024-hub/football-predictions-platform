@@ -75,7 +75,23 @@ const sameDayXgLeak = {
   homeScore: 10, awayScore: 0, xgHome: 10, xgAway: 0
 };
 const smokeXgNoLeak = predictMatchV2(smokeFixture, smokeXgHistory.concat(sameDayXgLeak), issuedAt, { xgBlend: 0.5 });
-assert(JSON.stringify(smokeXg) === JSON.stringify(smokeXgNoLeak), "same-day xG and score data must not leak into predictions");
+const predictionSummary = result => ({
+  expectedHomeGoals: result.expectedHomeGoals,
+  expectedAwayGoals: result.expectedAwayGoals,
+  homeWin: result.homeWin,
+  draw: result.draw,
+  awayWin: result.awayWin,
+  calibrated1X2: result.calibrated1X2,
+  xgCoverage: result.diagnostics.xgCoverage,
+  markets: result.predictions.map(p => [p.market, p.selection, p.probability, p.calibratedProbability])
+});
+if (JSON.stringify(predictionSummary(smokeXg)) !== JSON.stringify(predictionSummary(smokeXgNoLeak))) {
+  console.error("xG same-day leakage guard diagnostics", {
+    baseline: { summary: predictionSummary(smokeXg), diagnostics: smokeXg.diagnostics },
+    withSameDay: { summary: predictionSummary(smokeXgNoLeak), diagnostics: smokeXgNoLeak.diagnostics }
+  });
+}
+assert(JSON.stringify(predictionSummary(smokeXg)) === JSON.stringify(predictionSummary(smokeXgNoLeak)), "same-day xG and score data must not leak into predictions");
 const smokeBivariate = predictMatchV2(smokeFixture, smokeHistory, issuedAt, { sharedGoalRate: 0.1, rho: 0 });
 assert(smokeBivariate, "bivariate Poisson fixture should produce a prediction");
 assert(Math.abs(smokeBivariate.homeWin + smokeBivariate.draw + smokeBivariate.awayWin - 1) < 2e-6, "bivariate 1X2 probabilities must sum to one");
