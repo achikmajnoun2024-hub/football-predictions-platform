@@ -74,7 +74,8 @@ async function loadMatches(){
       const home = m.home_team?.name || "Équipe domicile";
       const away = m.away_team?.name || "Équipe extérieur";
       const score = m.home_score !== null && m.away_score !== null ? m.home_score + " – " + m.away_score : timeText(m.kickoff_at);
-      const pick = prediction ? '<div class="prediction"><div><div class="small">Pronostic unique</div><div class="pick">'+escapeHtml(prediction.selection)+' · '+escapeHtml(prediction.market)+'</div></div><div class="confidence">'+Math.round(Number(prediction.probability)*100)+'% · Confiance '+escapeHtml(prediction.confidence)+'</div></div>' : '<div class="prediction"><span class="small">Analyse en attente</span></div>';
+      const outcomeLabel = ({won:"✓ Réussi",lost:"✕ Échoué",void:"Annulé"}[String(prediction?.outcome || "")] || "En attente");
+      const pick = prediction ? '<div class="prediction"><div><div class="small">Pronostic expérimental unique · Poisson v1</div><div class="pick">'+escapeHtml(prediction.selection)+' · '+escapeHtml(prediction.market)+'</div></div><div class="confidence">'+Math.round(Number(prediction.probability)*100)+'% · Confiance '+escapeHtml(prediction.confidence)+' · '+outcomeLabel+'</div></div>' : '<div class="prediction"><span class="small">Analyse en attente / données insuffisantes</span></div>';
       return '<article class="match"><div class="match-top"><span>'+escapeHtml(competition)+'</span><span>'+escapeHtml(statusText(m.status))+'</span></div><div class="teams"><div class="team">'+escapeHtml(home)+'</div><div class="vs">'+escapeHtml(score)+'</div><div class="team">'+escapeHtml(away)+'</div></div>'+pick+'</article>';
     };
     const todayMatches = result.matches.filter((m) => localDate(m.kickoff_at) === todayKey);
@@ -106,7 +107,7 @@ function algeriaDayRange(now = new Date()): { start: string; end: string } {
 }
 
 async function getTodaysMatches(env: Env): Promise<Response> {
-  if (!env.SUPABASE_URL || !env.SUPABASE_PUBLISHABLE_KEY) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return new Response(JSON.stringify({
       error: "Supabase connection is not configured on the Worker yet."
     }), { status: 503, headers: jsonHeaders });
@@ -116,16 +117,17 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   const endpoint = new URL("/rest/v1/matches", env.SUPABASE_URL);
   endpoint.searchParams.set(
     "select",
-    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(name),away_team:teams!matches_away_team_id_fkey(name),predictions(market,selection,probability,confidence,issued_at)"
+    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(name),away_team:teams!matches_away_team_id_fkey(name),predictions:experimental_predictions(market,selection,probability,confidence,issued_at,model_version,outcome)"
   );
   endpoint.searchParams.set("and", `(kickoff_at.gte.${start},kickoff_at.lt.${end})`);
   endpoint.searchParams.set("order", "kickoff_at.asc");
   endpoint.searchParams.set("limit", "200");
+  endpoint.searchParams.set("experimental_predictions.experiment_key", "eq.2026-27-poisson-v1");
 
   const upstream = await fetch(endpoint.toString(), {
     headers: {
-      "apikey": env.SUPABASE_PUBLISHABLE_KEY,
-      "Authorization": `Bearer ${env.SUPABASE_PUBLISHABLE_KEY}`,
+      "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
+      "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
       "Accept": "application/json"
     }
   });
