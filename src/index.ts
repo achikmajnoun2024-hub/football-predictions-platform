@@ -134,21 +134,33 @@ function renderMatch(m){
  const pick=p?'<div class="pick"><div class="pick-info"><div class="pick-caption">التوقع الإحصائي</div><div class="pick-name">'+esc(selectionLabel(p.selection))+'</div><div class="pick-market">'+esc(markets[p.market]||'توقع المباراة')+'</div><div class="result '+(o==='won'?'won':o==='lost'?'lost':o==='void'?'void':'')+'">'+oText+'</div></div><div class="confidence"><b>'+Math.round(Number(p.probability)*100)+'٪</b><span>مستوى الثقة: '+esc(({low:'منخفض',medium:'متوسط',high:'مرتفع'})[p.confidence]||'غير محدد')+'</span></div></div>':'<div class="no-pick"><i></i>لا تتوفر بيانات كافية لإصدار توقع حالياً</div>';
  return '<article class="match"><div class="meta"><span class="league">'+esc(m.competition?.name||'بطولة')+'</span><span class="state">'+esc(statuses[String(m.status||'').toLowerCase()]||'قريباً')+'</span></div><div class="teams"><div class="team">'+crest(m.home_team?.crest_url,home)+'<span class="team-name">'+esc(home)+'</span></div><div class="center">'+center+'</div><div class="team">'+crest(m.away_team?.crest_url,away)+'<span class="team-name">'+esc(away)+'</span></div></div>'+pick+'</article>';
 }
+function competitionPriority(m){
+ const name=String(m.competition?.name||'').toLowerCase();
+ const country=String(m.competition?.country||'').toLowerCase();
+ const text=name+' '+country;
+ if(/premier league|la liga|serie a|bundesliga|ligue 1|الدوري الممتاز|الدوري الإسباني|الدوري الإيطالي|الدوري الألماني|الدوري الفرنسي/.test(text))return 0;
+ if(/championship|league one|league two|segunda|serie b|2\. bundesliga|ligue 2|segunda división|segunda division/.test(text))return 1;
+ if(/champions league|europa league|conference league|fa cup|carabao|copa del rey|coppa italia|dfb|coupe de france|cup|كأس/.test(text))return 2;
+ if(/portugal|primeira|liga portugal|netherlands|eredivisie|turkey|super lig|belgium|pro league|هولندا|البرتغال|تركيا|بلجيكا/.test(text))return 3;
+ return 4;
+}
 function matchGroup(items){
  const groups=[
   {key:'live',label:'🔴 المباريات المباشرة',test:m=>['live','in_progress','in-play','paused','1h','2h','ht'].includes(String(m.status||'').toLowerCase())},
-  {key:'upcoming',label:'🕒 المباريات القادمة',test:m=>['scheduled','timed','postponed'].includes(String(m.status||'').toLowerCase())},
+  {key:'upcoming',label:'🕒 المباريات القادمة',test:m=>['scheduled','timed'].includes(String(m.status||'').toLowerCase())},
+  {key:'postponed',label:'⏸ المباريات المؤجلة',test:m=>['postponed'].includes(String(m.status||'').toLowerCase())},
   {key:'finished',label:'✓ المباريات المنتهية',test:m=>['finished','ft','awarded','after_extra_time','after_penalties'].includes(String(m.status||'').toLowerCase())}
  ];
  const nowMs=Date.now();
- const buckets={live:[],upcoming:[],finished:[]};
+ const buckets={live:[],upcoming:[],postponed:[],finished:[]};
  for(const m of items){
   const status=String(m.status||'').toLowerCase();
+  if(['cancelled','canceled','abandoned'].includes(status))continue;
   let group=groups.find(g=>g.test(m))?.key;
   if(!group) group=Date.parse(m.kickoff_at)>nowMs?'upcoming':'finished';
   buckets[group].push(m);
  }
- for(const k of Object.keys(buckets)) buckets[k].sort((a,b)=>new Date(a.kickoff_at)-new Date(b.kickoff_at));
+ for(const k of Object.keys(buckets)) buckets[k].sort((a,b)=>competitionPriority(a)-competitionPriority(b)||new Date(a.kickoff_at)-new Date(b.kickoff_at));
  return groups.map(g=>{
   const list=buckets[g.key];
   const gridClass=list.length===1?"grid single":"grid";
