@@ -280,7 +280,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
 
 
   const parameterSensitivity = [...competitionFixtures.keys()].sort().flatMap(competitionId => {
-    const byVariant = parameterSamples.get(competitionId) ?? new Map();
+    const byVariant = parameterSamples.get(competitionId) ?? new Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number }>>();
     return parameterVariants.map(variant => {
       const rows = byVariant.get(variant.key) ?? [];
       const split = Math.floor(rows.length * 0.7);
