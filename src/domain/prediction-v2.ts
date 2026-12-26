@@ -7,7 +7,7 @@
  */
 import type { HistoricalResult, UpcomingFixture } from "./poisson";
 
-export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2.1-calibrated";
+export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2.2-vector-calibrated";
 
 export type MarketV2 =
   | "1X2" | "DOUBLE_CHANCE" | "DRAW_NO_BET"
@@ -29,6 +29,8 @@ export interface EngineV2Result {
   homeWin: number;
   draw: number;
   awayWin: number;
+  /** Global multiclass vector-scaled alternative; raw 1X2 fields remain unchanged. */
+  calibrated1X2: { homeWin: number; draw: number; awayWin: number };
   predictions: PredictionV2[];
   topCorrectScores: Array<{ score: string; probability: number }>;
   sample: {
@@ -176,10 +178,38 @@ function platt(probability: number, calibration: PlattCalibration): number {
   return 1 / (1 + Math.exp(-z));
 }
 
+// Fitted only on the first 70% of the chronological 7,724-match research dataset.
+// The untouched final 30% showed small improvements in accuracy, Brier and LogLoss.
+const ONE_X_TWO_VECTOR_CALIBRATION = {
+  slope: 0.8883849234706744,
+  biases: [0.024858232829040244, -0.003816878762641596, -0.02104135406639865] as const
+};
+
+function calibrateOneXTwo(probabilities: [number, number, number]): [number, number, number] {
+  const logits = probabilities.map((value, index) =>
+    ONE_X_TWO_VECTOR_CALIBRATION.slope * Math.log(clamp(value, 1e-12, 1)) +
+    ONE_X_TWO_VECTOR_CALIBRATION.biases[index]
+  );
+  const max = Math.max(...logits);
+  const exps = logits.map(value => Math.exp(value - max));
+  const total = exps.reduce((sum, value) => sum + value, 0);
+  return [round(exps[0] / total), round(exps[1] / total), round(exps[2] / total)];
+}
+
 function attachCalibratedProbabilities(predictions: PredictionV2[]): PredictionV2[] {
+  const oneXTwo = predictions.filter(p => p.market === "1X2");
+  const raw1X2: [number, number, number] = [
+    oneXTwo.find(p => p.selection === "HOME_WIN")?.probability ?? 1 / 3,
+    oneXTwo.find(p => p.selection === "DRAW")?.probability ?? 1 / 3,
+    oneXTwo.find(p => p.selection === "AWAY_WIN")?.probability ?? 1 / 3
+  ];
+  const calibrated1X2 = calibrateOneXTwo(raw1X2);
   return predictions.map(prediction => {
     let calibratedProbability = prediction.probability;
-    if (prediction.market === "OVER_UNDER") {
+    if (prediction.market === "1X2") {
+      const index = prediction.selection === "HOME_WIN" ? 0 : prediction.selection === "DRAW" ? 1 : 2;
+      calibratedProbability = calibrated1X2[index];
+    } else if (prediction.market === "OVER_UNDER") {
       if (prediction.selection.startsWith("OVER_")) {
         const calibration = OVER_CALIBRATION[prediction.selection];
         if (calibration) calibratedProbability = platt(prediction.probability, calibration);
@@ -320,7 +350,7 @@ export function predictMatchV2(
   const warnings: string[] = [
     "Research-only v2.1 model; not connected to the live website.",
     "No odds, lineups, injuries, xG or first/second-half score data are used.",
-    "Chronological Platt calibration is provided for totals, BTTS and clean-sheet markets; 1X2, double chance, draw-no-bet and correct scores remain uncalibrated."
+    "Chronological Platt calibration is provided for totals, BTTS and clean-sheet markets. 1X2 includes a separate global vector-scaled alternative; raw probabilities remain available and primary."
   ];
   if (history.length < 150) warnings.push("Competition history sample is limited.");
   if (homeN < 10 || awayN < 10) warnings.push("One or both teams have limited match history.");
@@ -331,6 +361,10 @@ export function predictMatchV2(
     expectedHomeGoals: Number(expectedHome.toFixed(3)),
     expectedAwayGoals: Number(expectedAway.toFixed(3)),
     homeWin: round(homeWin), draw: round(draw), awayWin: round(awayWin),
+    calibrated1X2: (() => {
+      const calibrated = calibrateOneXTwo([round(homeWin), round(draw), round(awayWin)]);
+      return { homeWin: calibrated[0], draw: calibrated[1], awayWin: calibrated[2] };
+    })(),
     predictions: attachCalibratedProbabilities(marketPredictions(grid)),
     topCorrectScores: correctScores,
     sample: { competitionMatches: history.length, homeTeamMatches: homeN, awayTeamMatches: awayN },
