@@ -24,7 +24,7 @@ Example holdout changes:
 
 A regularized multiclass vector-scaling diagnostic is also included for 1X2. It learns one shared log-probability slope and class-specific biases using only the chronological training partition, then reports Brier score and log loss on the untouched later partition. This is a calibration experiment, not an accuracy guarantee; it remains outside the prediction engine until it improves holdout metrics consistently.
 
-1X2 temperature scaling was evaluated separately; it slightly improved LogLoss but worsened multiclass Brier, so it was not enabled. 1X2, double chance, draw-no-bet and correct-score probabilities remain raw pending a better validated method.
+1X2 temperature scaling was evaluated separately; it slightly improved LogLoss but worsened multiclass Brier, so it was not enabled. A regularized global vector scaler (one shared log-probability slope plus class-specific biases) was fitted on the first 70% and evaluated on the untouched final 30%. On the 2,161-match holdout it changed accuracy from 53.08% to 53.17%, multiclass Brier from 0.589416 to 0.589216, and LogLoss from 0.991011 to 0.990147. The gain is small and league-level results are mixed, so V2.2 exposes this as a separate calibrated 1X2 alternative while preserving raw home/draw/away probabilities. Double chance, draw-no-bet and correct-score probabilities remain raw.
 
 ## Per-competition validation diagnostics
 
