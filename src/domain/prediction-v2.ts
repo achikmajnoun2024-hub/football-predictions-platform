@@ -18,7 +18,7 @@ export interface PredictionV2 {
   selection: string;
   probability: number;
   /** Research-calibrated probability where a chronological holdout supports it; otherwise equals probability. */
-  calibratedProbability: number;
+  calibratedProbability?: number;
 }
 
 export interface EngineV2Result {
