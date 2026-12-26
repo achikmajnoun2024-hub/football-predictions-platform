@@ -74,7 +74,7 @@ const sameDayXgLeak = {
   kickoffAt: "2025-07-01T06:00:00.000Z", status: "finished",
   homeScore: 10, awayScore: 0, xgHome: 10, xgAway: 0
 };
-const smokeXgNoLeak = predictMatchV2(smokeFixture, smokeXgHistory.concat(sameDayXgLeak), issuedAt);
+const smokeXgNoLeak = predictMatchV2(smokeFixture, smokeXgHistory.concat(sameDayXgLeak), issuedAt, { xgBlend: 0.5 });
 assert(JSON.stringify(smokeXg) === JSON.stringify(smokeXgNoLeak), "same-day xG and score data must not leak into predictions");
 const smokeBivariate = predictMatchV2(smokeFixture, smokeHistory, issuedAt, { sharedGoalRate: 0.1, rho: 0 });
 assert(smokeBivariate, "bivariate Poisson fixture should produce a prediction");
