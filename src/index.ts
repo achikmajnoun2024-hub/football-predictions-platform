@@ -157,7 +157,7 @@ function selectionLabel(v){
  return v||'قيد التحليل';
 }
 const initials=n=>{const a=String(n||'').trim().split(/\s+/).filter(Boolean);return a.length>1?(a[0][0]+a[a.length-1][0]).toUpperCase():(a[0]||'FC').slice(0,2).toUpperCase()};
-function crest(url,name){const letters=initials(name);const hue=[...String(name||'')].reduce((n,c)=>((n*31+c.charCodeAt(0))>>>0),7)%360;const hasImage=Boolean(url);return '<div class="crest '+(hasImage?'has-image':'is-fallback')+'" style="--crest-hue:'+hue+'"><span class="crest-fallback">'+esc(letters)+'</span>'+(hasImage?'<img src="'+esc(url)+'" alt="شعار '+esc(name)+'" loading="lazy" onerror="this.remove();this.parentElement.classList.remove(&quot;has-image&quot;);this.parentElement.classList.add(&quot;is-fallback&quot;)">':'')+'</div>'}
+function crest(url,name,teamId){const letters=initials(name);const hue=[...String(name||'')].reduce((n,c)=>((n*31+c.charCodeAt(0))>>>0),7)%360;const source=url||(String(teamId||'').startsWith('sportapi:')?'/api/team-logo/'+encodeURIComponent(String(teamId).slice(9)):'');const hasImage=Boolean(source);return '<div class="crest '+(hasImage?'has-image':'is-fallback')+'" style="--crest-hue:'+hue+'"><span class="crest-fallback">'+esc(letters)+'</span>'+(hasImage?'<img src="'+esc(source)+'" alt="شعار '+esc(name)+'" loading="lazy" onerror="this.remove();this.parentElement.classList.remove(&quot;has-image&quot;);this.parentElement.classList.add(&quot;is-fallback&quot;)">':'')+'</div>'}
 function renderMatch(m){
  const p=Array.isArray(m.predictions)?m.predictions[0]:m.predictions;
  const home=m.home_team?.name||'الفريق المضيف',away=m.away_team?.name||'الفريق الضيف';
@@ -165,7 +165,7 @@ function renderMatch(m){
  const center=done?'<strong>'+esc(m.home_score)+' – '+esc(m.away_score)+'</strong><small>النتيجة النهائية</small>':'<strong>'+esc(fmtTime(m.kickoff_at))+'</strong><small>توقيت الجزائر</small>';
  const o=String(p?.outcome||''),oText={won:'✓ توقع صحيح',lost:'✕ توقع غير صحيح',void:'توقع ملغى'}[o]||'بانتظار النتيجة';
  const pick=p?'<div class="pick"><div class="pick-info"><div class="pick-caption">التوقع الإحصائي</div><div class="pick-name">'+esc(selectionLabel(p.selection))+'</div><div class="pick-market">'+esc(markets[p.market]||'توقع المباراة')+'</div><div class="result '+(o==='won'?'won':o==='lost'?'lost':o==='void'?'void':'')+'">'+oText+'</div></div><div class="confidence"><b>'+Math.round(Number(p.probability)*100)+'٪</b><span>مستوى الثقة: '+esc(({low:'منخفض',medium:'متوسط',high:'مرتفع'})[p.confidence]||'غير محدد')+'</span></div></div>':'<div class="no-pick"><i></i>لا تتوفر بيانات كافية لإصدار توقع حالياً</div>';
- return '<article class="match"><div class="meta"><span class="league">'+esc(m.competition?.name||'بطولة')+'</span><span class="state">'+esc(statuses[String(m.status||'').toLowerCase()]||'قريباً')+'</span></div><div class="teams"><div class="team">'+crest(m.home_team?.crest_url,home)+'<span class="team-name">'+esc(home)+'</span></div><div class="center">'+center+'</div><div class="team">'+crest(m.away_team?.crest_url,away)+'<span class="team-name">'+esc(away)+'</span></div></div>'+pick+'</article>';
+ return '<article class="match"><div class="meta"><span class="league">'+esc(m.competition?.name||'بطولة')+'</span><span class="state">'+esc(statuses[String(m.status||'').toLowerCase()]||'قريباً')+'</span></div><div class="teams"><div class="team">'+crest(m.home_team?.crest_url,home,m.home_team?.id)+'<span class="team-name">'+esc(home)+'</span></div><div class="center">'+center+'</div><div class="team">'+crest(m.away_team?.crest_url,away,m.away_team?.id)+'<span class="team-name">'+esc(away)+'</span></div></div>'+pick+'</article>';
 }
 function competitionPriority(m){
  const name=String(m.competition?.name||'').toLowerCase();
@@ -251,7 +251,7 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   const endpoint = new URL("/rest/v1/matches", env.SUPABASE_URL);
   endpoint.searchParams.set(
     "select",
-    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(name,crest_url),away_team:teams!matches_away_team_id_fkey(name,crest_url),predictions:experimental_predictions(market,selection,probability,confidence,issued_at,model_version,outcome)"
+    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(id,name,crest_url),away_team:teams!matches_away_team_id_fkey(id,name,crest_url),predictions:experimental_predictions(market,selection,probability,confidence,issued_at,model_version,outcome)"
   );
   endpoint.searchParams.set("and", `(kickoff_at.gte.${start},kickoff_at.lt.${end})`);
   endpoint.searchParams.set("order", "kickoff_at.asc");
@@ -352,6 +352,31 @@ export default {
     }
     if (url.pathname === "/api/matches/today" && request.method === "GET") {
       return getTodaysMatches(env);
+    }
+    const teamLogoMatch = url.pathname.match(/^\/api\/team-logo\/(\d+)$/);
+    if (teamLogoMatch && request.method === "GET") {
+      if (!env.SPORTAPI_API_KEY) {
+        return new Response("Team logo provider is not configured.", { status: 503, headers: { "cache-control": "no-store" } });
+      }
+      const providerUrl = `https://sportapi.ai/api/teams/${teamLogoMatch[1]}/logo`;
+      const upstream = await fetch(providerUrl, {
+        headers: { "X-Api-Key": env.SPORTAPI_API_KEY, "Accept": "image/png,image/svg+xml,image/*" },
+        cf: { cacheTtl: 86400, cacheEverything: true }
+      });
+      if (!upstream.ok) {
+        return new Response("Team logo is not available.", { status: upstream.status === 404 ? 404 : 502, headers: { "cache-control": "public, max-age=300" } });
+      }
+      const contentType = upstream.headers.get("content-type") || "image/png";
+      if (!contentType.toLowerCase().startsWith("image/")) {
+        return new Response("Invalid team logo response.", { status: 502, headers: { "cache-control": "no-store" } });
+      }
+      return new Response(upstream.body, {
+        headers: {
+          "content-type": contentType,
+          "cache-control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
+          "x-content-type-options": "nosniff"
+        }
+      });
     }
     if (url.pathname.startsWith("/api/")) {
       return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: jsonHeaders });
