@@ -43,7 +43,9 @@ const smokeFixture = {
 const issuedAt = "2025-07-01T00:00:00.000Z";
 const smokeBase = predictMatchV2(smokeFixture, smokeHistory, issuedAt);
 assert(smokeBase, "baseline fixture should produce a prediction");
-assert(Math.abs(smokeBase.homeWin + smokeBase.draw + smokeBase.awayWin - 1) < 1e-6, "1X2 probabilities must sum to one");
+assert(Math.abs(smokeBase.homeWin + smokeBase.draw + smokeBase.awayWin - 1) < 1e-6, "raw 1X2 probabilities must sum to one");
+assert(Math.abs(smokeBase.calibrated1X2.homeWin + smokeBase.calibrated1X2.draw + smokeBase.calibrated1X2.awayWin - 1) < 1e-6, "calibrated 1X2 probabilities must sum to one");
+assert(smokeBase.predictions.filter(p => p.market === "1X2").every(p => Number.isFinite(p.calibratedProbability)), "each 1X2 market must expose calibrated probability");
 assert(smokeBase.predictions.every(p => Number.isFinite(p.probability) && p.probability >= 0 && p.probability <= 1), "all market probabilities must be finite and bounded");
 assert(Math.abs(smokeBase.predictions.find(p => p.market === "BTTS" && p.selection === "YES").probability + smokeBase.predictions.find(p => p.market === "BTTS" && p.selection === "NO").probability - 1) < 1e-6, "BTTS probabilities must complement");
 const futureAndSameDay = smokeHistory.concat([
