@@ -231,8 +231,8 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   }])).values()];
 
   const teams = [...new Map(primaryFixtures.flatMap((fixture) => [
-    [fixture.homeTeamId, { id: `football-data:${fixture.homeTeamId}`, name: fixture.homeTeamName }],
-    [fixture.awayTeamId, { id: `football-data:${fixture.awayTeamId}`, name: fixture.awayTeamName }]
+    [fixture.homeTeamId, { id: `football-data:${fixture.homeTeamId}`, name: fixture.homeTeamName, crest_url: fixture.homeTeamCrest ?? null }],
+    [fixture.awayTeamId, { id: `football-data:${fixture.awayTeamId}`, name: fixture.awayTeamName, crest_url: fixture.awayTeamCrest ?? null }]
   ])).values()].map((team) => ({ ...team, country: null }));
 
   const matches = primaryFixtures.map((fixture) => ({
