@@ -8,6 +8,38 @@ import {
 import { predictMatchV2, type PredictionV2 } from "./prediction-v2";
 
 type BinarySample = { probability: number; won: boolean; market: PredictionMarket; kickoffAt: string; calibratedProbability?: number };
+/**
+ * Split chronologically without placing fixtures from the same UTC date on
+ * opposite sides of a calibration/validation boundary. Date-only sources are
+ * intentionally treated as simultaneous by the prediction engine.
+ */
+export function splitChronologicallyByDay<T extends { kickoffAt: string }>(
+  source: T[],
+  fraction = 0.7
+): [T[], T[]] {
+  const ordered = source.slice().sort((a, b) =>
+    Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt)
+  );
+  if (ordered.length < 2) return [[], ordered];
+  const target = Math.max(1, Math.min(ordered.length - 1, Math.floor(ordered.length * fraction)));
+  let splitIndex = 0;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (let index = 1; index < ordered.length; index++) {
+    const previousDay = new Date(ordered[index - 1].kickoffAt).toISOString().slice(0, 10);
+    const currentDay = new Date(ordered[index].kickoffAt).toISOString().slice(0, 10);
+    if (previousDay === currentDay) continue;
+    const distance = Math.abs(index - target);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      splitIndex = index;
+    }
+  }
+  // If all samples fall on one UTC date, do not fabricate an independent
+  // holdout by splitting simultaneous fixtures.
+  if (splitIndex === 0) return [[], ordered];
+  return [ordered.slice(0, splitIndex), ordered.slice(splitIndex)];
+}
+
 type Metrics = {
   predictions: number;
   wins: number;
@@ -213,7 +245,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const oneXTwo: Array<{ p: [number,number,number]; actual: number; kickoffAt: string; competitionId: string }> = [];
   const goalSamples = new Map<string, Array<{ expectedHome: number; expectedAway: number; actualHome: number; actualAway: number; kickoffAt: string }>>();
   const competitionFixtures = new Map<string, number>();
-  const parameterSamples = new Map<string, Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number }>>>();
+  const parameterSamples = new Map<string, Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number; kickoffAt: string }>>>();
   const parameterVariants = [
     { key: "baseline", options: {} },
     { key: "halfLife120", options: { halfLifeDays: 120 } },
@@ -286,7 +318,8 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
           expectedHome: model.expectedHomeGoals,
           expectedAway: model.expectedAwayGoals,
           actualHome: fixture.homeScore!,
-          actualAway: fixture.awayScore!
+          actualAway: fixture.awayScore!,
+          kickoffAt: fixture.kickoffAt
         });
         byVariant.set(variant.key, rows);
         parameterSamples.set(fixture.competitionId, byVariant);
@@ -338,9 +371,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const acc = n ? oneXTwo.filter(x => x.p.indexOf(Math.max(...x.p)) === x.actual).length / n : null;
   const first = finished[0]?.kickoffAt ?? null;
   const last = finished[finished.length - 1]?.kickoffAt ?? null;
-  const oneXTwoSplit = Math.floor(oneXTwo.length * 0.7);
-  const oneXTwoTraining = oneXTwo.slice(0, oneXTwoSplit);
-  const oneXTwoHoldout = oneXTwo.slice(oneXTwoSplit);
+  const [oneXTwoTraining, oneXTwoHoldout] = splitChronologicallyByDay(oneXTwo);
   let bestTemperature: number | null = null, bestTemperatureLoss = Number.POSITIVE_INFINITY;
   for (let temperature = 0.5; temperature <= 2.5001; temperature += 0.02) {
     const score = multiclassMetrics(oneXTwoTraining, temperature);
@@ -366,14 +397,13 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     ...[...competitionFixtures.keys()].filter(competitionId => competitionId.startsWith("xgmind:"))
   ]);
   const parameterSensitivity = [...sensitivityCompetitions].filter(competitionId => competitionFixtures.has(competitionId)).sort().flatMap(competitionId => {
-    const byVariant = parameterSamples.get(competitionId) ?? new Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number }>>();
+    const byVariant = parameterSamples.get(competitionId) ?? new Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number; kickoffAt: string }>>();
     const applicableVariants = competitionId.startsWith("xgmind:")
       ? parameterVariants.filter(variant => variant.key === "baseline" || variant.key.startsWith("xgBlend"))
       : parameterVariants.filter(variant => !variant.key.startsWith("xgBlend"));
     return applicableVariants.map(variant => {
       const rows = byVariant.get(variant.key) ?? [];
-      const split = Math.floor(rows.length * 0.7);
-      const training = rows.slice(0, split), holdout = rows.slice(split);
+      const [training, holdout] = splitChronologicallyByDay(rows);
       const toMulti = (items: typeof rows) => items.map(row => ({ p: row.p, actual: row.actual }));
       const mae = (items: typeof rows, key: "expectedHome" | "expectedAway", actual: "actualHome" | "actualAway") =>
         items.length ? items.reduce((sum, row) => sum + Math.abs(row[key] - row[actual]), 0) / items.length : null;
@@ -391,9 +421,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   });
   const byCompetition = [...competitionFixtures.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([competitionId, fixtures]) => {
     const samples = oneXTwo.filter(sample => sample.competitionId === competitionId);
-    const split = Math.floor(samples.length * 0.7);
-    const training = samples.slice(0, split);
-    const holdout = samples.slice(split);
+    const [training, holdout] = splitChronologicallyByDay(samples);
     let temperature: number | null = null;
     let bestLoss = Number.POSITIVE_INFINITY;
     if (training.length >= 100 && holdout.length >= 50) {
@@ -407,8 +435,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     }
     const competitionVectorCalibration = fitVectorCalibration(training);
     const goalRows = goalSamples.get(competitionId) ?? [];
-    const goalSplit = Math.floor(goalRows.length * 0.7);
-    const goalHoldout = goalRows.slice(goalSplit);
+    const [, goalHoldout] = splitChronologicallyByDay(goalRows);
     const goalError = (key: "expectedHome" | "expectedAway", actual: "actualHome" | "actualAway", kind: "mae" | "rmse" | "bias") => {
       if (!goalHoldout.length) return null;
       const errors = goalHoldout.map(row => row[key] - row[actual]);
@@ -443,8 +470,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     };
   });
   const v2SelectionHoldout = [...v2SelectionSamples.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, samples]) => {
-    const split = Math.floor(samples.length * 0.7);
-    const training = samples.slice(0, split), holdout = samples.slice(split);
+    const [training, holdout] = splitChronologicallyByDay(samples);
     const calibration = fitPlatt(training);
     return {
       market: samples[0].market,
@@ -461,7 +487,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   });
   const calibrationHoldoutByMarket = [...new Set(commonV1.map(x => x.market))].sort().map(market => {
     const paired = commonV1.map((v1, index) => ({ v1, v2: commonV2[index] })).filter(pair => pair.v1.market === market && pair.v2.market === market);
-    const split = Math.floor(paired.length * 0.7), training = paired.slice(0, split), holdout = paired.slice(split);
+    const [training, holdout] = splitChronologicallyByDay(paired, 0.7);
     const calibration = fitPlatt(training.map(pair => pair.v2));
     return {
       market, trainingSamples: training.length, holdoutSamples: holdout.length,
