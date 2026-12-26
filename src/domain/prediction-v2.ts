@@ -65,7 +65,9 @@ const DEFAULTS: Required<EngineV2Options> = {
   halfLifeDays: 210,
   maxGoals: 8,
   eloK: 20,
-  eloGoalScale: 0.0007
+  eloGoalScale: 0.0007,
+  priorMatches: 5,
+  rho: -0.06
 };
 
 type WeightedTeam = {
@@ -260,7 +262,7 @@ export function predictMatchV2(
 
   const leagueHome = Math.max(0.25, homeGoals / Math.max(totalWeight, 0.001));
   const leagueAway = Math.max(0.25, awayGoals / Math.max(totalWeight, 0.001));
-  const prior = Math.max(0.5, cfg.priorMatches ?? 5);
+  const prior = Math.max(0.5, cfg.priorMatches);
   const homeAttack = (home.homeFor + leagueHome * prior) / (home.homeW + prior) / leagueHome;
   const awayDefence = (away.awayAgainst + leagueHome * prior) / (away.awayW + prior) / leagueHome;
   const awayAttack = (away.awayFor + leagueAway * prior) / (away.awayW + prior) / leagueAway;
@@ -277,7 +279,7 @@ export function predictMatchV2(
   expectedHome = clamp(expectedHome * (1 + eloFactor), 0.15, 4.5);
   expectedAway = clamp(expectedAway * (1 - eloFactor), 0.15, 4.5);
 
-  const rho = clamp(cfg.rho ?? -0.06, -0.15, 0.15);
+  const rho = clamp(cfg.rho, -0.15, 0.15);
   const grid = makeGrid(expectedHome, expectedAway, cfg.maxGoals, rho);
   let homeWin = 0, draw = 0, awayWin = 0;
   for (let h = 0; h < grid.length; h++) for (let a = 0; a < grid[h].length; a++) {
