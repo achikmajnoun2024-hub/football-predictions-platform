@@ -56,8 +56,28 @@ h1{font-size:clamp(27px,5vw,43px);line-height:1.35;margin:10px 0 5px;font-weight
 .no-pick{border-top:1px solid #ffffff12;padding-top:12px;color:#b5c1d1;font-size:11px;display:flex;align-items:center;gap:8px}.no-pick i{width:7px;height:7px;border-radius:50%;background:var(--gold)}
 .empty{grid-column:1/-1;text-align:center;padding:27px 14px;border:1px dashed #34445a;border-radius:15px;color:#9aa9bd;background:#111b2b;font-size:12px}
 .notice{margin-top:25px;border:1px solid #ffffff12;border-radius:13px;padding:12px 15px;background:#ffffff06;color:#8f9eb2;font-size:10px;line-height:1.9}
+
+/* Centered editorial layout */
+.top-inner{position:relative;justify-content:center}
+.connection{position:absolute;left:22px}
+.hero{text-align:center}
+.kicker{justify-content:center}
+.hero p{margin-inline:auto}
+.hero-foot{justify-content:center;flex-wrap:wrap}
+.heading{flex-direction:column;align-items:center;text-align:center}
+.date{align-self:center}
+.day-head{justify-content:center;text-align:center}
+.day-head:before{content:'';height:1px;background:var(--line);flex:1}
+.day-head:after{flex:1}
+.status-group>.day-head{justify-content:center}
+.meta{justify-content:center;flex-wrap:wrap;text-align:center}
+.pick{justify-content:center;text-align:center}
+.pick-info{text-align:center}
+.confidence{text-align:center}
+.no-pick{justify-content:center;text-align:center}
+
 footer{border-top:1px solid #ffffff12;padding:18px 22px;text-align:center;color:#718096;font-size:10px}
-@media(max-width:700px){main{padding:20px 13px 45px}.top-inner{padding:0 14px}.hero{padding:22px 19px;border-radius:20px}.hero:after{font-size:80px;left:13px}.grid{gap:10px}.grid>.match{flex-basis:min(84vw,330px)}.heading{align-items:flex-start;flex-direction:column}.date{align-self:flex-start}.match{padding:14px 15px}.crest{width:49px;height:49px}.teams{padding:14px 0 13px}.team-name{font-size:11px}.pick-name{font-size:14px}}
+@media(max-width:700px){main{padding:20px 13px 45px}.top-inner{padding:0 14px}.connection{left:14px}.hero{padding:22px 19px;border-radius:20px}.hero:after{font-size:80px;left:13px}.grid{gap:10px}.grid>.match{flex-basis:min(84vw,330px)}.heading{align-items:flex-start;flex-direction:column}.date{align-self:flex-start}.match{padding:14px 15px}.crest{width:49px;height:49px}.teams{padding:14px 0 13px}.team-name{font-size:11px}.pick-name{font-size:14px}}
 </style>
 </head>
 <body>
