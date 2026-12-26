@@ -285,14 +285,17 @@ export function predictMatchV2(
   if (!Number.isFinite(target) || !fixture.id || !fixture.competitionId ||
       !fixture.homeTeamId || !fixture.awayTeamId || fixture.homeTeamId === fixture.awayTeamId) return null;
 
-  const targetDay = new Date(target).toISOString().slice(0, 10);
-  const cutoff = target - cfg.maxHistoryDays * 86_400_000;
+  const issuedAtTime = Date.parse(issuedAt);
+  const knowledgeCutoff = Number.isFinite(issuedAtTime) ? Math.min(target, issuedAtTime) : target;
+  const knowledgeDay = new Date(knowledgeCutoff).toISOString().slice(0, 10);
+  const cutoff = knowledgeCutoff - cfg.maxHistoryDays * 86_400_000;
   const history = source.filter(m => {
     if (m.competitionId !== fixture.competitionId || m.id === fixture.id || !valid(m)) return false;
     const kickoff = Date.parse(m.kickoffAt);
-    // A final score may not be known at the next kickoff on the same UTC date.
-    // Exclude the entire target date to make pre-match history leakage-safe.
-    return kickoff >= cutoff && new Date(kickoff).toISOString().slice(0, 10) < targetDay;
+    // A final score is usable only if its match date is strictly before the
+    // prediction's information cutoff (the earlier of issue time and kickoff).
+    // Excluding the entire cutoff date prevents same-day and post-issue leakage.
+    return kickoff >= cutoff && new Date(kickoff).toISOString().slice(0, 10) < knowledgeDay;
   });
   if (history.length < cfg.minCompetitionMatches) return null;
 
