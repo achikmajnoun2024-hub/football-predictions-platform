@@ -20,142 +20,93 @@ const jsonHeaders = {
 };
 
 const page = `<!doctype html>
-<html lang="fr">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#080d18">
-<meta name="description" content="Analyses et pronostics statistiques de football. Un match, un pronostic.">
-<title>MatchPoint — Football Intelligence</title>
+<meta name="theme-color" content="#090e18">
+<meta name="description" content="MatchPoint — تحليلات وتوقعات كرة القدم">
+<title>MatchPoint | توقعات كرة القدم</title>
 <style>
-:root{color-scheme:dark;--bg:#080d18;--surface:#101827;--surface2:#151f31;--line:#263248;--text:#f4f7fb;--muted:#8e9bb0;--lime:#c7f36b;--lime2:#a9d94e;--blue:#7da7ff;--red:#ff8585;--gold:#f2cb70}
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
+:root{color-scheme:dark;--bg:#090e18;--panel:#111b2b;--panel2:#172438;--line:#26364c;--text:#f5f7fb;--muted:#93a2b8;--lime:#c8f36c;--red:#ff777e;--gold:#f0c66c}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(ellipse at 50% -30%,#1b2a47 0,transparent 58%),var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
-a{color:inherit;text-decoration:none}
-.topbar{height:76px;border-bottom:1px solid #ffffff12;background:#080d18d9;backdrop-filter:blur(16px);display:flex;align-items:center;justify-content:space-between;padding:0 max(22px,calc((100% - 1160px)/2));position:sticky;top:0;z-index:5}
-.brand{display:flex;align-items:center;gap:11px;font-weight:850;letter-spacing:.04em;font-size:16px}
-.brand-mark{width:34px;height:34px;border-radius:11px;background:var(--lime);color:#101827;display:grid;place-items:center;font-weight:950;font-size:18px;box-shadow:0 5px 20px #c7f36b35}
-.brand span:last-child{color:var(--lime)}
-.top-right{display:flex;align-items:center;gap:12px}.live-status{font-size:12px;color:#b8c4d5;display:flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:99px;background:#111a29}
-.dot{width:7px;height:7px;background:var(--lime);border-radius:50%;box-shadow:0 0 0 4px #c7f36b18}
-.wrap{max-width:1160px;margin:0 auto;padding:42px 22px 70px}
-.hero{display:grid;grid-template-columns:1.35fr .65fr;gap:24px;align-items:stretch;margin-bottom:30px}
-.hero-copy{padding:22px 0}.eyebrow{display:inline-flex;align-items:center;gap:8px;color:var(--lime);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
-h1{font-size:clamp(34px,5.2vw,58px);line-height:1.02;letter-spacing:-.045em;margin:17px 0 14px;font-weight:850}
-h1 span{color:var(--lime)}.intro{max-width:590px;color:var(--muted);font-size:15px;line-height:1.8;margin:0}
-.hero-card{border:1px solid #ffffff14;border-radius:22px;background:linear-gradient(145deg,#17243a,#101827 75%);padding:22px;display:flex;flex-direction:column;justify-content:space-between;min-height:190px;box-shadow:0 18px 50px #0003}
-.hero-card-top{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:12px}.shield{width:34px;height:34px;border-radius:11px;background:#c7f36b18;color:var(--lime);display:grid;place-items:center;font-size:18px}
-.hero-card strong{font-size:25px;letter-spacing:-.03em}.hero-card p{margin:6px 0 0;color:var(--muted);font-size:12px}
-.section-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:35px 0 16px}.section-head h2{margin:0;font-size:22px;letter-spacing:-.025em}.section-head p{margin:5px 0 0;color:var(--muted);font-size:12px}
-.date-pill{font-size:12px;color:#c4cfdf;border:1px solid var(--line);background:#111a29;padding:9px 12px;border-radius:10px;white-space:nowrap}
-.day-section{margin-top:25px}.day-title{display:flex;align-items:center;gap:10px;margin:0 0 13px;font-size:13px;font-weight:800;letter-spacing:.04em;color:#dce5f2}.day-title:after{content:"";height:1px;background:var(--line);flex:1}.day-count{font-size:11px;color:var(--muted);font-weight:600}
-.match-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.match{background:linear-gradient(145deg,#131e30,#0f1725);border:1px solid #29364c;border-radius:18px;padding:17px 18px;transition:transform .18s,border-color .18s,box-shadow .18s;min-width:0}
-.match:hover{transform:translateY(-2px);border-color:#60764a;box-shadow:0 12px 28px #0003}
-.match-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--muted);font-size:11px;min-width:0}.league{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650;color:#b7c3d4}
-.status-tag{padding:4px 8px;border-radius:99px;background:#ffffff0b;border:1px solid #ffffff12;white-space:nowrap;font-size:10px}
-.teams{display:grid;grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr);align-items:center;gap:8px;padding:22px 0 18px}
-.team{display:flex;flex-direction:column;align-items:center;text-align:center;gap:9px;min-width:0;font-weight:750;font-size:13px}
-.team-name{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crest{width:48px;height:48px;border-radius:16px;background:linear-gradient(145deg,#263752,#1a2639);border:1px solid #ffffff15;display:grid;place-items:center;color:#dce7f8;font-weight:850;font-size:14px;letter-spacing:.03em}
-.center-info{text-align:center;color:var(--muted);font-size:10px}.center-info strong{display:block;color:#eaf0f8;font-size:13px;margin-bottom:3px}
-.pick-box{border-top:1px solid #ffffff12;padding-top:13px;display:flex;align-items:center;justify-content:space-between;gap:12px}
-.pick-left{min-width:0}.pick-label{font-size:9px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);font-weight:800}.pick{color:var(--lime);font-size:14px;font-weight:850;overflow-wrap:anywhere}
-.pick-market{font-size:10px;color:#9eacc0;margin-top:2px}.confidence{text-align:right;flex:0 0 auto}.confidence strong{display:block;font-size:17px;color:var(--lime);letter-spacing:-.03em}.confidence span{display:block;color:var(--muted);font-size:10px}
-.outcome{display:inline-flex;margin-top:8px;font-size:10px;font-weight:750;border-radius:7px;padding:4px 7px;background:#ffffff0b;color:#aebbd0}
-.outcome.won{color:var(--lime);background:#c7f36b15}.outcome.lost{color:var(--red);background:#ff858515}.outcome.void{color:var(--gold);background:#f2cb7015}
-.no-pick{border-top:1px solid #ffffff12;padding-top:13px;color:#aab6c8;font-size:11px;display:flex;align-items:center;gap:8px}
-.no-pick i{width:7px;height:7px;border-radius:50%;background:var(--gold);display:inline-block}
-.empty-state{grid-column:1/-1;border:1px dashed #344258;border-radius:16px;padding:30px 18px;text-align:center;background:#101827;color:var(--muted);font-size:13px}
-.empty-icon{font-size:24px;margin-bottom:8px;display:block}
-.loading{padding:28px;text-align:center;color:var(--muted);border:1px solid var(--line);border-radius:16px;background:#101827}
-.error{color:#ffaaaa}
-.disclaimer{margin-top:24px;padding:14px 16px;border:1px solid #ffffff12;border-radius:12px;background:#ffffff06;color:#8795aa;font-size:11px;line-height:1.7}
-.footer{border-top:1px solid #ffffff10;padding:22px max(22px,calc((100% - 1160px)/2));color:#718096;font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-@media(max-width:760px){.hero{grid-template-columns:1fr}.hero-card{min-height:145px}.match-grid{grid-template-columns:1fr}.wrap{padding-top:28px}.topbar{height:66px}}
-@media(max-width:460px){.topbar{padding:0 15px}.brand{font-size:13px}.live-status{font-size:10px;padding:7px 9px}.wrap{padding-left:14px;padding-right:14px}.hero-copy{padding:12px 0}.section-head{align-items:start;flex-direction:column}.date-pill{align-self:flex-start}.match{padding:15px}.teams{padding:18px 0 15px}.crest{width:43px;height:43px;border-radius:14px}.team{font-size:12px}}
+body{margin:0;background:radial-gradient(ellipse at 50% -20%,#1c3150 0,transparent 48%),var(--bg);color:var(--text);font:15px/1.65 'Cairo',system-ui,sans-serif;min-height:100vh}
+.top{height:72px;position:sticky;top:0;z-index:10;background:#090e18ed;backdrop-filter:blur(18px);border-bottom:1px solid #ffffff12}
+.top-inner{max-width:1080px;height:100%;margin:auto;padding:0 22px;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:11px;font-weight:900;font-size:18px;letter-spacing:-.5px}.mark{width:39px;height:39px;border-radius:13px;background:var(--lime);color:#101827;display:grid;place-items:center;font-size:21px;font-weight:900;box-shadow:0 5px 22px #c8f36c2b}.brand b{color:var(--lime)}
+.connection{display:flex;align-items:center;gap:8px;color:#b9c6d8;font-size:12px;background:#121d2d;border:1px solid var(--line);border-radius:30px;padding:7px 12px}.dot{width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px #c8f36c18}
+main{max-width:1080px;margin:auto;padding:34px 22px 64px}
+.hero{position:relative;overflow:hidden;border:1px solid #ffffff14;border-radius:25px;padding:29px 30px;margin-bottom:30px;background:linear-gradient(115deg,#192941,#101a2a 65%,#142033);box-shadow:0 20px 55px #0003}
+.hero:after{content:'⚽';position:absolute;left:30px;top:15px;font-size:110px;opacity:.045;transform:rotate(-18deg)}
+.kicker{color:var(--lime);font-size:12px;font-weight:800;display:flex;align-items:center;gap:8px}
+h1{font-size:clamp(27px,5vw,43px);line-height:1.35;margin:10px 0 5px;font-weight:900;letter-spacing:-1px}.hero p{margin:0;color:#aab8cb;font-size:14px;max-width:610px}
+.hero-foot{display:flex;align-items:center;gap:9px;margin-top:21px;color:#d8e1ed;font-size:12px}.hero-foot strong{color:var(--lime)}
+.heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:28px 0 17px}.heading h2{margin:0;font-size:21px;font-weight:900}.heading p{margin:3px 0 0;color:var(--muted);font-size:12px}.date{border:1px solid var(--line);background:#111b2b;padding:7px 12px;border-radius:11px;color:#cbd5e3;font-size:11px;white-space:nowrap}
+.day{margin-top:27px}.day-head{display:flex;align-items:center;gap:10px;margin:0 0 13px;font-size:15px;font-weight:900}.day-head:after{content:'';height:1px;background:var(--line);flex:1}.count{font-size:11px;color:var(--muted);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.match{min-width:0;border:1px solid #29394f;border-radius:18px;padding:16px 17px;background:linear-gradient(145deg,#152237,#101a29);box-shadow:0 9px 25px #0002;transition:.2s}
+.match:hover{border-color:#70884b;transform:translateY(-2px)}
+.meta{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#bac6d7;font-size:11px}.league{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.state{white-space:nowrap;border:1px solid #ffffff12;background:#ffffff08;padding:3px 9px;border-radius:20px;color:#aebbd0;font-size:10px}
+.teams{display:grid;grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr);align-items:center;gap:7px;padding:17px 0 16px}
+.team{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;min-width:0}.crest{width:53px;height:53px;border-radius:16px;background:linear-gradient(145deg,#263b59,#1b2b42);border:1px solid #ffffff14;display:grid;place-items:center;position:relative;overflow:hidden;color:#e8eff8;font-size:13px;font-weight:900}.crest img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px;background:#fff;border-radius:15px}.team-name{font-size:12px;line-height:1.45;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:34px}
+.center{text-align:center;color:var(--muted);font-size:10px;line-height:1.5}.center strong{display:block;color:#f4f7fb;font-size:16px;font-weight:900;direction:ltr}.center small{font-size:9px}
+.pick{border-top:1px solid #ffffff12;padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}.pick-info{min-width:0}.pick-caption{font-size:9px;color:#9aa9bd;font-weight:800}.pick-name{font-size:15px;color:var(--lime);font-weight:900;line-height:1.5}.pick-market{font-size:10px;color:#9eacc0}.confidence{text-align:left;flex:none}.confidence b{display:block;color:var(--lime);font-size:19px;line-height:1.3;direction:ltr}.confidence span{font-size:9px;color:#aab7c9}
+.result{display:inline-flex;margin-top:7px;padding:3px 8px;border-radius:7px;font-size:10px;font-weight:800;background:#ffffff0b;color:#b7c4d5}.won{color:var(--lime);background:#c8f36c16}.lost{color:var(--red);background:#ff777e16}.void{color:var(--gold);background:#f0c66c16}
+.no-pick{border-top:1px solid #ffffff12;padding-top:12px;color:#b5c1d1;font-size:11px;display:flex;align-items:center;gap:8px}.no-pick i{width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.empty{grid-column:1/-1;text-align:center;padding:27px 14px;border:1px dashed #34445a;border-radius:15px;color:#9aa9bd;background:#111b2b;font-size:12px}
+.notice{margin-top:25px;border:1px solid #ffffff12;border-radius:13px;padding:12px 15px;background:#ffffff06;color:#8f9eb2;font-size:10px;line-height:1.9}
+footer{border-top:1px solid #ffffff12;padding:18px 22px;text-align:center;color:#718096;font-size:10px}
+@media(max-width:700px){main{padding:20px 13px 45px}.top-inner{padding:0 14px}.hero{padding:22px 19px;border-radius:20px}.hero:after{font-size:80px;left:13px}.grid{grid-template-columns:1fr;gap:10px}.heading{align-items:flex-start;flex-direction:column}.date{align-self:flex-start}.match{padding:14px 15px}.crest{width:49px;height:49px}.teams{padding:14px 0 13px}.team-name{font-size:11px}.pick-name{font-size:14px}}
 </style>
 </head>
 <body>
-<header class="topbar">
-  <div class="brand"><div class="brand-mark">M</div><div>MATCH<span>POINT</span></div></div>
-  <div class="top-right"><div class="live-status" id="connection"><i class="dot"></i><span>Connexion en cours</span></div></div>
-</header>
-<main class="wrap">
-  <section class="hero">
-    <div class="hero-copy">
-      <div class="eyebrow">✦ Football intelligence</div>
-      <h1>Le jeu se lit.<br><span>Les données parlent.</span></h1>
-      <p class="intro">Des analyses statistiques pour les rencontres à venir. Notre modèle sélectionne un seul pronostic par match lorsque les données disponibles le permettent.</p>
-    </div>
-    <aside class="hero-card">
-      <div class="hero-card-top"><span>NOTRE APPROCHE</span><div class="shield">✦</div></div>
-      <div><strong>Un match.<br>Un pronostic.</strong><p>Une sélection statistique, accompagnée de son niveau de confiance.</p></div>
-    </aside>
-  </section>
-  <section>
-    <div class="section-head">
-      <div><h2>Calendrier des rencontres</h2><p>Les matchs d’aujourd’hui et de demain · Heure d’Algérie</p></div>
-      <div class="date-pill" id="today">Chargement des dates…</div>
-    </div>
-    <div id="matches"><div class="loading">Chargement des rencontres…</div></div>
-    <div class="disclaimer">Les pronostics sont des estimations statistiques expérimentales. Ils ne constituent pas une garantie de résultat ni un conseil de pari. La confiance affichée reflète la probabilité estimée par le modèle.</div>
-  </section>
-</main>
-<footer class="footer"><span>© MatchPoint · Football Intelligence</span><span>Fuseau horaire : Africa/Algiers</span></footer>
+<header class="top"><div class="top-inner"><div class="brand"><span class="mark">M</span><span>MATCH<b>POINT</b></span></div><div class="connection" id="connection"><i class="dot"></i><span>جاري الاتصال</span></div></div></header>
+<main>
+<section class="hero"><div class="kicker">✦ منصة تحليل كرة القدم</div><h1>اقرأ المباراة قبل صافرة البداية</h1><p>تحليلات إحصائية وتوقع واحد مختار لكل مباراة، مع توضيح مستوى الثقة ونتيجة التوقع بعد نهاية اللقاء.</p><div class="hero-foot"><strong>مباراة واحدة</strong><span>•</span><strong>توقع واحد</strong><span>•</span><span>بتوقيت الجزائر</span></div></section>
+<section><div class="heading"><div><h2>مباريات اليوم وغداً</h2><p>تابع المواجهات والتوقعات في مكان واحد</p></div><div class="date" id="dates">جارٍ تحميل التاريخ</div></div><div id="matches"><div class="empty">جارٍ تحميل المباريات…</div></div><div class="notice">التوقعات المعروضة تجريبية وتعتمد على تحليل إحصائي للبيانات المتاحة. نسبة الثقة تقدير احتمالي وليست ضماناً للنتيجة أو توصية بالمراهنة.</div></section>
+</main><footer>© MatchPoint — جميع الحقوق محفوظة · توقيت الجزائر</footer>
 <script>
-const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const dateFormatter = new Intl.DateTimeFormat("fr-FR",{dateStyle:"medium",timeZone:"Africa/Algiers"});
-const localDate = (value) => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Algiers",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value));
-const timeText = (value) => new Intl.DateTimeFormat("fr-FR",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Algiers"}).format(new Date(value));
-const todayKey = localDate(new Date());
-const tomorrowKey = localDate(new Date(Date.now()+86400000));
-document.getElementById("today").textContent = dateFormatter.format(new Date()) + " — " + dateFormatter.format(new Date(Date.now()+86400000));
-const statusText = (value) => ({scheduled:"À venir",live:"En direct",finished:"Terminé",in_progress:"En direct",postponed:"Reporté",cancelled:"Annulé"}[String(value||"").toLowerCase()] || value || "Statut indisponible");
-const initials = (name) => {
-  const parts = String(name||"").trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "FC";
-  return (parts.length > 1 ? parts[0][0]+parts[parts.length-1][0] : parts[0].slice(0,2)).toUpperCase();
-};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDate=new Intl.DateTimeFormat('ar-DZ',{day:'numeric',month:'long',timeZone:'Africa/Algiers'});
+const fmtTime=v=>new Intl.DateTimeFormat('ar-DZ',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Africa/Algiers'}).format(new Date(v));
+const key=v=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Africa/Algiers'}).format(new Date(v));
+const now=new Date(),tomorrow=new Date(now.getTime()+86400000),todayKey=key(now),tomorrowKey=key(tomorrow);
+document.getElementById('dates').textContent=fmtDate.format(now)+' — '+fmtDate.format(tomorrow);
+const statuses={scheduled:'لم تبدأ',timed:'لم تبدأ',live:'مباشرة',in_progress:'مباشرة',finished:'انتهت',postponed:'مؤجلة',cancelled:'أُلغيت'};
+const markets={OVER_UNDER:'الأهداف',BTTS:'تسجيل الفريقين',DOUBLE_CHANCE:'فرصة مزدوجة','1X2':'الفائز بالمباراة',CLEAN_SHEET:'شباك نظيفة'};
+function selectionLabel(v){
+ const map={HOME_WIN:'فوز صاحب الأرض',DRAW:'تعادل',AWAY_WIN:'فوز الضيف',HOME_OR_DRAW:'صاحب الأرض أو تعادل',DRAW_OR_AWAY:'الضيف أو تعادل',EITHER_TEAM_WIN:'فوز أحد الفريقين',YES:'نعم',NO:'لا',HOME_TEAM:'صاحب الأرض',AWAY_TEAM:'الفريق الضيف'};
+ if(map[v])return map[v];
+ const m=String(v||'').match(/^(OVER|UNDER)_(\d+)_(\d+)$/);
+ if(m)return (m[1]==='OVER'?'أكثر من ':'أقل من ')+m[2]+'.'+m[3]+' هدف';
+ return v||'قيد التحليل';
+}
+const initials=n=>{const a=String(n||'').trim().split(/\s+/).filter(Boolean);return a.length>1?(a[0][0]+a[a.length-1][0]).toUpperCase():(a[0]||'FC').slice(0,2).toUpperCase()};
+function crest(url,name){return '<div class="crest">'+esc(initials(name))+(url?'<img src="'+esc(url)+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</div>'}
 function renderMatch(m){
-  const prediction = Array.isArray(m.predictions) ? m.predictions[0] : m.predictions;
-  const competition = m.competition?.name || "Compétition";
-  const home = m.home_team?.name || "Équipe domicile";
-  const away = m.away_team?.name || "Équipe extérieur";
-  const finished = m.home_score !== null && m.away_score !== null;
-  const center = finished ? '<strong>'+escapeHtml(m.home_score)+' – '+escapeHtml(m.away_score)+'</strong><span>Score final</span>' : '<strong>'+escapeHtml(timeText(m.kickoff_at))+'</strong><span>Heure locale</span>';
-  const outcome = String(prediction?.outcome || "");
-  const outcomeText = ({won:"✓ Pronostic réussi",lost:"✕ Pronostic non réussi",void:"Pronostic annulé"}[outcome] || "En attente du résultat");
-  const outcomeClass = outcome === "won" ? "won" : outcome === "lost" ? "lost" : outcome === "void" ? "void" : "";
-  const pick = prediction
-    ? '<div class="pick-box"><div class="pick-left"><div class="pick-label">Pronostic expérimental · Poisson v1</div><div class="pick">'+escapeHtml(prediction.selection)+'</div><div class="pick-market">'+escapeHtml(prediction.market)+'</div><div class="outcome '+outcomeClass+'">'+outcomeText+'</div></div><div class="confidence"><strong>'+Math.round(Number(prediction.probability)*100)+'%</strong><span>Confiance '+escapeHtml(prediction.confidence)+'</span></div></div>'
-    : '<div class="no-pick"><i></i>Analyse en attente ou données insuffisantes</div>';
-  return '<article class="match"><div class="match-meta"><span class="league">'+escapeHtml(competition)+'</span><span class="status-tag">'+escapeHtml(statusText(m.status))+'</span></div><div class="teams"><div class="team"><div class="crest">'+escapeHtml(initials(home))+'</div><span class="team-name">'+escapeHtml(home)+'</span></div><div class="center-info">'+center+'</div><div class="team"><div class="crest">'+escapeHtml(initials(away))+'</div><span class="team-name">'+escapeHtml(away)+'</span></div></div>'+pick+'</article>';
+ const p=Array.isArray(m.predictions)?m.predictions[0]:m.predictions;
+ const home=m.home_team?.name||'الفريق المضيف',away=m.away_team?.name||'الفريق الضيف';
+ const done=m.home_score!==null&&m.away_score!==null;
+ const center=done?'<strong>'+esc(m.home_score)+' – '+esc(m.away_score)+'</strong><small>النتيجة النهائية</small>':'<strong>'+esc(fmtTime(m.kickoff_at))+'</strong><small>توقيت الجزائر</small>';
+ const o=String(p?.outcome||''),oText={won:'✓ توقع صحيح',lost:'✕ توقع غير صحيح',void:'توقع ملغى'}[o]||'بانتظار النتيجة';
+ const pick=p?'<div class="pick"><div class="pick-info"><div class="pick-caption">التوقع الإحصائي</div><div class="pick-name">'+esc(selectionLabel(p.selection))+'</div><div class="pick-market">'+esc(markets[p.market]||'توقع المباراة')+'</div><div class="result '+(o==='won'?'won':o==='lost'?'lost':o==='void'?'void':'')+'">'+oText+'</div></div><div class="confidence"><b>'+Math.round(Number(p.probability)*100)+'٪</b><span>مستوى الثقة: '+esc(({low:'منخفض',medium:'متوسط',high:'مرتفع'})[p.confidence]||'غير محدد')+'</span></div></div>':'<div class="no-pick"><i></i>لا تتوفر بيانات كافية لإصدار توقع حالياً</div>';
+ return '<article class="match"><div class="meta"><span class="league">'+esc(m.competition?.name||'بطولة')+'</span><span class="state">'+esc(statuses[String(m.status||'').toLowerCase()]||'قريباً')+'</span></div><div class="teams"><div class="team">'+crest(m.home_team?.crest_url,home)+'<span class="team-name">'+esc(home)+'</span></div><div class="center">'+center+'</div><div class="team">'+crest(m.away_team?.crest_url,away)+'<span class="team-name">'+esc(away)+'</span></div></div>'+pick+'</article>';
 }
-function renderDay(label, items){
-  return '<section class="day-section"><h3 class="day-title">'+label+' <span class="day-count">'+items.length+' match(s)</span></h3><div class="match-grid">'+(items.length ? items.map(renderMatch).join("") : '<div class="empty-state"><span class="empty-icon">⚽</span>Aucune rencontre enregistrée pour cette journée.</div>')+'</div></section>';
+function day(label,items){return '<section class="day"><h3 class="day-head">'+label+' <span class="count">'+items.length+' مباراة</span></h3><div class="grid">'+(items.length?items.map(renderMatch).join(''):'<div class="empty">لا توجد مباريات مسجلة لهذا اليوم حالياً</div>')+'</div></section>'}
+async function load(){
+ const target=document.getElementById('matches'),badge=document.getElementById('connection');
+ try{
+  const res=await fetch('/api/matches/today');const data=await res.json();if(!res.ok)throw new Error(data.error||'تعذر تحميل المباريات');
+  badge.innerHTML='<i class="dot"></i><span>البيانات متصلة</span>';
+  const all=Array.isArray(data.matches)?data.matches:[];
+  target.innerHTML=day('مباريات اليوم',all.filter(x=>key(x.kickoff_at)===todayKey))+day('مباريات الغد',all.filter(x=>key(x.kickoff_at)===tomorrowKey));
+ }catch(e){badge.innerHTML='<span style="color:#ff9a9a">الاتصال غير متاح</span>';target.innerHTML='<div class="empty">'+esc(e.message||'حدث خطأ أثناء تحميل المباريات')+'</div>'}
 }
-async function loadMatches(){
-  const target = document.getElementById("matches");
-  const badge = document.getElementById("connection");
-  try{
-    const response = await fetch("/api/matches/today");
-    const result = await response.json();
-    if(!response.ok) throw new Error(result.error || "Erreur de connexion");
-    badge.innerHTML = '<i class="dot"></i><span>Base connectée</span>';
-    const matches = Array.isArray(result.matches) ? result.matches : [];
-    const todayMatches = matches.filter(m => localDate(m.kickoff_at) === todayKey);
-    const tomorrowMatches = matches.filter(m => localDate(m.kickoff_at) === tomorrowKey);
-    target.innerHTML = renderDay("Aujourd’hui",todayMatches)+renderDay("Demain",tomorrowMatches);
-  }catch(error){
-    badge.innerHTML = '<span style="color:#ffaaaa">● Connexion indisponible</span>';
-    target.innerHTML = '<div class="empty-state error"><span class="empty-icon">!</span>'+escapeHtml(error.message || "Impossible de charger les rencontres.")+'</div>';
-  }
-}
-loadMatches();
+load();
 </script>
-</body>
-</html>`;
+</body></html>`;
+
 
 function addCalendarDays(date: string, amount: number): string {
   const [year, month, day] = date.split("-").map(Number);
@@ -183,7 +134,7 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   const endpoint = new URL("/rest/v1/matches", env.SUPABASE_URL);
   endpoint.searchParams.set(
     "select",
-    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(name),away_team:teams!matches_away_team_id_fkey(name),predictions:experimental_predictions(market,selection,probability,confidence,issued_at,model_version,outcome)"
+    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(name,crest_url),away_team:teams!matches_away_team_id_fkey(name,crest_url),predictions:experimental_predictions(market,selection,probability,confidence,issued_at,model_version,outcome)"
   );
   endpoint.searchParams.set("and", `(kickoff_at.gte.${start},kickoff_at.lt.${end})`);
   endpoint.searchParams.set("order", "kickoff_at.asc");
