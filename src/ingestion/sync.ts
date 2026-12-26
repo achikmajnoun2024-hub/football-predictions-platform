@@ -222,24 +222,41 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
 
   sportApiFixtures = [...new Map(sportApiFixtures.map((fixture) => [fixture.providerMatchId, fixture])).values()];
 
-  const competitions = [...new Map(primaryFixtures.map((fixture) => [fixture.competitionId, {
-    id: `football-data:${fixture.competitionId}`,
-    name: fixture.competitionName,
-    country: fixture.country ?? null,
-    tier: 3,
-    active: true
-  }])).values()];
+  // Keep primary-provider fixtures authoritative, but add SportAPI-only fixtures
+  // so the secondary source genuinely expands the public match list.
+  const sportApiOnlyFixtures = sportApiFixtures.filter((fixture) =>
+    !matchSecondaryFixture(fixture, primaryFixtures)
+  );
+  const allFixtures = [...primaryFixtures, ...sportApiOnlyFixtures];
+  const competitions = [...new Map(allFixtures.map((fixture) => {
+    const id = `${fixture.provider}:${fixture.competitionId}`;
+    return [id, {
+      id,
+      name: fixture.competitionName,
+      country: fixture.country ?? null,
+      tier: 3,
+      active: true
+    }];
+  })).values()];
 
-  const teams = [...new Map(primaryFixtures.flatMap((fixture) => [
-    [fixture.homeTeamId, { id: `football-data:${fixture.homeTeamId}`, name: fixture.homeTeamName, crest_url: fixture.homeTeamCrest ?? null }],
-    [fixture.awayTeamId, { id: `football-data:${fixture.awayTeamId}`, name: fixture.awayTeamName, crest_url: fixture.awayTeamCrest ?? null }]
+  const teams = [...new Map(allFixtures.flatMap((fixture) => [
+    [`${fixture.provider}:${fixture.homeTeamId}`, {
+      id: `${fixture.provider}:${fixture.homeTeamId}`,
+      name: fixture.homeTeamName,
+      crest_url: fixture.homeTeamCrest ?? null
+    }],
+    [`${fixture.provider}:${fixture.awayTeamId}`, {
+      id: `${fixture.provider}:${fixture.awayTeamId}`,
+      name: fixture.awayTeamName,
+      crest_url: fixture.awayTeamCrest ?? null
+    }]
   ])).values()].map((team) => ({ ...team, country: null }));
 
-  const matches = primaryFixtures.map((fixture) => ({
-    id: `football-data:${fixture.providerMatchId}`,
-    competition_id: `football-data:${fixture.competitionId}`,
-    home_team_id: `football-data:${fixture.homeTeamId}`,
-    away_team_id: `football-data:${fixture.awayTeamId}`,
+  const matches = allFixtures.map((fixture) => ({
+    id: `${fixture.provider}:${fixture.providerMatchId}`,
+    competition_id: `${fixture.provider}:${fixture.competitionId}`,
+    home_team_id: `${fixture.provider}:${fixture.homeTeamId}`,
+    away_team_id: `${fixture.provider}:${fixture.awayTeamId}`,
     kickoff_at: fixture.kickoffAt,
     status: fixture.status,
     home_score: fixture.homeScore ?? null,
@@ -265,21 +282,29 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   let sportApiMatchedFixtures = 0;
   for (const fixture of sportApiFixtures) {
     const primary = matchSecondaryFixture(fixture, primaryFixtures);
-    if (!primary) continue;
-    sportApiMatchedFixtures++;
-    snapshots.push(await buildSnapshot(
-      `football-data:${primary.providerMatchId}`,
-      "sportapi",
-      {
-        provider: "sportapi",
-        providerMatchId: fixture.providerMatchId,
-        linkedPrimaryProvider: "football-data",
-        linkedPrimaryMatchId: primary.providerMatchId,
-        linkedBy: "normalized-home-away-team-names-and-kickoff-within-2-hours",
-        fixture
-      },
-      capturedAt
-    ));
+    if (primary) {
+      sportApiMatchedFixtures++;
+      snapshots.push(await buildSnapshot(
+        `football-data:${primary.providerMatchId}`,
+        "sportapi",
+        {
+          provider: "sportapi",
+          providerMatchId: fixture.providerMatchId,
+          linkedPrimaryProvider: "football-data",
+          linkedPrimaryMatchId: primary.providerMatchId,
+          linkedBy: "normalized-home-away-team-names-and-kickoff-within-2-hours",
+          fixture
+        },
+        capturedAt
+      ));
+    } else {
+      snapshots.push(await buildSnapshot(
+        `sportapi:${fixture.providerMatchId}`,
+        "sportapi",
+        fixture,
+        capturedAt
+      ));
+    }
   }
 
   const snapshotsInserted = await insertChangedSnapshots(env, snapshots);
