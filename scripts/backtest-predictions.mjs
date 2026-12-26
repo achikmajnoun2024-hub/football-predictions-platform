@@ -100,7 +100,9 @@ if (inputIndex >= 0) {
   ];
   const additional = (await Promise.all(additionalFiles.map(path =>
     readFile(resolve(root, path), "utf8").then(JSON.parse)
-  ))).flat();
+  ))).flat().filter(match => match.kickoffAt.slice(0, 10) < "2023-07-01");
+  // The 92-league CC BY source covers 2023/24 onward, so OpenFootball contributes
+  // only the non-overlapping 2022/23 season for the five major leagues.
   // Avoid duplicating the legacy Premier League competition; retain its Championship history.
   const footballChartsFiles = [
     "data/backtest/footballcharts-secondary-and-regional.json",
