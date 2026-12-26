@@ -7,7 +7,7 @@
  */
 import type { HistoricalResult, UpcomingFixture } from "./poisson";
 
-export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2";
+export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2.1-calibrated";
 
 export type MarketV2 =
   | "1X2" | "DOUBLE_CHANCE" | "DRAW_NO_BET"
@@ -17,6 +17,8 @@ export interface PredictionV2 {
   market: MarketV2;
   selection: string;
   probability: number;
+  /** Research-calibrated probability where a chronological holdout supports it; otherwise equals probability. */
+  calibratedProbability: number;
 }
 
 export interface EngineV2Result {
@@ -124,6 +126,53 @@ function makeGrid(homeRate: number, awayRate: number, max: number, rho: number):
      i === 1 && j === 1 ? 1 - rho : 1)));
   const total = grid.flat().reduce((sum, p) => sum + Math.max(0, p), 0);
   return grid.map(row => row.map(p => Math.max(0, p) / total));
+}
+
+type PlattCalibration = { intercept: number; slope: number };
+const OVER_CALIBRATION: Record<string, PlattCalibration> = {
+  "OVER_0_5": { intercept: 1.4370878829542328, slope: 0.5055262246884953 },
+  "OVER_1_5": { intercept: 0.5453794416308319, slope: 0.5763818394966292 },
+  "OVER_2_5": { intercept: 0.07096113922838852, slope: 0.5758720038955786 },
+  "OVER_3_5": { intercept: -0.3574969036110101, slope: 0.5592230286053739 },
+  "OVER_4_5": { intercept: -0.8728903891978221, slope: 0.4991583760571177 }
+};
+const BTTS_CALIBRATION: PlattCalibration = { intercept: 0.14528497648971134, slope: 0.4742823801531223 };
+const CLEAN_SHEET_CALIBRATION: Record<string, PlattCalibration> = {
+  "HOME_TEAM": { intercept: -0.3325608226766165, slope: 0.7035373213266612 },
+  "AWAY_TEAM": { intercept: -0.1861274753061872, slope: 0.8955313679145646 }
+};
+
+function platt(probability: number, calibration: PlattCalibration): number {
+  const p = clamp(probability, 1e-6, 1 - 1e-6);
+  const logit = Math.log(p / (1 - p));
+  const z = clamp(calibration.intercept + calibration.slope * logit, -25, 25);
+  return 1 / (1 + Math.exp(-z));
+}
+
+function attachCalibratedProbabilities(predictions: PredictionV2[]): PredictionV2[] {
+  return predictions.map(prediction => {
+    let calibratedProbability = prediction.probability;
+    if (prediction.market === "OVER_UNDER") {
+      if (prediction.selection.startsWith("OVER_")) {
+        const calibration = OVER_CALIBRATION[prediction.selection];
+        if (calibration) calibratedProbability = platt(prediction.probability, calibration);
+      } else if (prediction.selection.startsWith("UNDER_")) {
+        const overSelection = "OVER_" + prediction.selection.slice("UNDER_".length);
+        const calibration = OVER_CALIBRATION[overSelection];
+        if (calibration) calibratedProbability = 1 - platt(1 - prediction.probability, calibration);
+      }
+    } else if (prediction.market === "BTTS") {
+      const calibratedYes = platt(
+        prediction.selection === "YES" ? prediction.probability : 1 - prediction.probability,
+        BTTS_CALIBRATION
+      );
+      calibratedProbability = prediction.selection === "YES" ? calibratedYes : 1 - calibratedYes;
+    } else if (prediction.market === "CLEAN_SHEET") {
+      const calibration = CLEAN_SHEET_CALIBRATION[prediction.selection];
+      if (calibration) calibratedProbability = platt(prediction.probability, calibration);
+    }
+    return { ...prediction, calibratedProbability: round(calibratedProbability) };
+  });
 }
 
 function marketPredictions(grid: number[][]): PredictionV2[] {
@@ -239,9 +288,9 @@ export function predictMatchV2(
   }))).sort((a, b) => b.probability - a.probability).slice(0, 5);
 
   const warnings: string[] = [
-    "Research-only v2 model; not connected to the live website.",
+    "Research-only v2.1 model; not connected to the live website.",
     "No odds, lineups, injuries, xG or first/second-half score data are used.",
-    "Probabilities are uncalibrated until a sufficiently large chronological backtest is completed."
+    "Chronological Platt calibration is provided for totals, BTTS and clean-sheet markets; 1X2, double chance, draw-no-bet and correct scores remain uncalibrated."
   ];
   if (history.length < 150) warnings.push("Competition history sample is limited.");
   if (homeN < 10 || awayN < 10) warnings.push("One or both teams have limited match history.");
@@ -252,7 +301,7 @@ export function predictMatchV2(
     expectedHomeGoals: Number(expectedHome.toFixed(3)),
     expectedAwayGoals: Number(expectedAway.toFixed(3)),
     homeWin: round(homeWin), draw: round(draw), awayWin: round(awayWin),
-    predictions: marketPredictions(grid),
+    predictions: attachCalibratedProbabilities(marketPredictions(grid)),
     topCorrectScores: correctScores,
     sample: { competitionMatches: history.length, homeTeamMatches: homeN, awayTeamMatches: awayN },
     diagnostics: {
