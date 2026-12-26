@@ -7,7 +7,7 @@ import {
 } from "./poisson";
 import { predictMatchV2, type PredictionV2 } from "./prediction-v2";
 
-type BinarySample = { probability: number; won: boolean; market: PredictionMarket };
+type BinarySample = { probability: number; won: boolean; market: PredictionMarket; kickoffAt: string };
 type Metrics = {
   predictions: number;
   wins: number;
@@ -24,6 +24,7 @@ export interface PredictionComparisonResult {
   v2: { predictions: number; coverage: number; metrics: Metrics | null };
   common: { fixtures: number; v1: Metrics | null; v2: Metrics | null };
   commonByMarket: Array<{ market: PredictionMarket; v1: Metrics | null; v2: Metrics | null }>;
+  calibrationHoldoutByMarket: Array<{ market: PredictionMarket; trainingSamples: number; holdoutSamples: number; v1Raw: Metrics | null; v2Raw: Metrics | null; v2PlattCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
   v2OneXTwo: { predictions: number; accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
 }
 
@@ -66,6 +67,31 @@ function metrics(samples: BinarySample[]): Metrics | null {
   return { predictions: n, wins, accuracy, brierScore, logLoss, meanProbability, calibrationGap: meanProbability - accuracy };
 }
 
+function fitPlatt(samples: BinarySample[]): { intercept: number; slope: number } | null {
+  if (samples.length < 100) return null;
+  const xs = samples.map(s => { const p = Math.min(1 - 1e-6, Math.max(1e-6, s.probability)); return Math.log(p / (1 - p)); });
+  let intercept = 0, slope = 1;
+  for (let iteration = 0; iteration < 60; iteration++) {
+    let g0 = 0, g1 = 0, h00 = 1e-4, h01 = 0, h11 = 1e-4;
+    for (let i = 0; i < samples.length; i++) {
+      const z = Math.max(-25, Math.min(25, intercept + slope * xs[i]));
+      const q = 1 / (1 + Math.exp(-z)), y = Number(samples[i].won), w = q * (1 - q);
+      g0 += y - q; g1 += (y - q) * xs[i]; h00 += w; h01 += w * xs[i]; h11 += w * xs[i] * xs[i];
+    }
+    const determinant = h00 * h11 - h01 * h01;
+    if (!Number.isFinite(determinant) || determinant < 1e-12) break;
+    const d0 = (g0 * h11 - g1 * h01) / determinant, d1 = (g1 * h00 - g0 * h01) / determinant;
+    intercept += Math.max(-2, Math.min(2, d0)); slope += Math.max(-1, Math.min(1, d1));
+    if (Math.abs(d0) + Math.abs(d1) < 1e-7) break;
+  }
+  return Number.isFinite(intercept) && Number.isFinite(slope) ? { intercept, slope } : null;
+}
+function applyPlatt(probability: number, calibration: { intercept: number; slope: number }): number {
+  const p = Math.min(1 - 1e-6, Math.max(1e-6, probability));
+  const x = Math.log(p / (1 - p)), z = Math.max(-25, Math.min(25, calibration.intercept + calibration.slope * x));
+  return 1 / (1 + Math.exp(-z));
+}
+
 const V1_MARKETS = new Set<PredictionMarket>(["1X2", "DOUBLE_CHANCE", "OVER_UNDER", "BTTS", "CLEAN_SHEET"]);
 const V1_LINES = new Set(["OVER_1_5", "UNDER_1_5", "OVER_2_5", "UNDER_2_5", "OVER_3_5", "UNDER_3_5"]);
 
@@ -92,7 +118,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     const v2 = predictMatchV2(target, finished);
     if (v1) {
       const sample = { probability: v1.probability, won: isPredictionCorrect(v1 as CandidatePrediction, fixture.homeScore!, fixture.awayScore!), market: v1.market };
-      v1Samples.push(sample);
+      v1Samples.push({ ...sample, kickoffAt: fixture.kickoffAt });
     }
     if (v2) {
       const probs: [number,number,number] = [v2.homeWin, v2.draw, v2.awayWin];
@@ -104,7 +130,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
         p.probability >= 0.62
       ).sort((a,b) => b.probability - a.probability);
       const selected = candidates[0];
-      if (selected) v2Samples.push({ probability: selected.probability, won: outcome(selected, fixture.homeScore!, fixture.awayScore!), market: selected.market as PredictionMarket });
+      if (selected) v2Samples.push({ probability: selected.probability, won: outcome(selected, fixture.homeScore!, fixture.awayScore!), market: selected.market as PredictionMarket, kickoffAt: fixture.kickoffAt });
     }
     if (v1 && v2) {
       // Compare the exact same event/market/selection from both models.
@@ -116,12 +142,14 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
         commonV1.push({
           probability: v1.probability,
           won: isPredictionCorrect(v1 as CandidatePrediction, fixture.homeScore!, fixture.awayScore!),
-          market: v1.market
+          market: v1.market,
+          kickoffAt: fixture.kickoffAt
         });
         commonV2.push({
           probability: matching.probability,
           won: outcome(matching, fixture.homeScore!, fixture.awayScore!),
-          market: v1.market
+          market: v1.market,
+          kickoffAt: fixture.kickoffAt
         });
       }
     }
@@ -133,6 +161,17 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const acc = n ? oneXTwo.filter(x => x.p.indexOf(Math.max(...x.p)) === x.actual).length / n : null;
   const first = finished[0]?.kickoffAt ?? null;
   const last = finished[finished.length - 1]?.kickoffAt ?? null;
+  const calibrationHoldoutByMarket = [...new Set(commonV1.map(x => x.market))].sort().map(market => {
+    const paired = commonV1.map((v1, index) => ({ v1, v2: commonV2[index] })).filter(pair => pair.v1.market === market && pair.v2.market === market);
+    const split = Math.floor(paired.length * 0.7), training = paired.slice(0, split), holdout = paired.slice(split);
+    const calibration = fitPlatt(training.map(pair => pair.v2));
+    return {
+      market, trainingSamples: training.length, holdoutSamples: holdout.length,
+      v1Raw: metrics(holdout.map(pair => pair.v1)), v2Raw: metrics(holdout.map(pair => pair.v2)),
+      v2PlattCalibrated: calibration ? metrics(holdout.map(pair => ({ ...pair.v2, probability: applyPlatt(pair.v2.probability, calibration) }))) : null,
+      calibration
+    };
+  });
   return {
     method: "strict-chronological-no-future-data",
     dataset: { totalFinishedMatches: finished.length, firstKickoff: first, lastKickoff: last },
@@ -144,6 +183,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       v1: metrics(commonV1.filter(x => x.market === market)),
       v2: metrics(commonV2.filter(x => x.market === market))
     })),
+    calibrationHoldoutByMarket,
     v2OneXTwo: { predictions: n, accuracy: acc, multiclassBrier: x2, logLoss: ll }
   };
 }
