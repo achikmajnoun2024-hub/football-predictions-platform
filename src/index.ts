@@ -49,7 +49,7 @@ h1{font-size:clamp(27px,5vw,43px);line-height:1.35;margin:10px 0 5px;font-weight
 .hero-foot{display:flex;align-items:center;gap:9px;margin-top:21px;color:#d8e1ed;font-size:12px}.hero-foot strong{color:var(--lime)}
 .heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:28px 0 17px}.heading h2{margin:0;font-size:21px;font-weight:900}.heading p{margin:3px 0 0;color:var(--muted);font-size:12px}.date{border:1px solid var(--line);background:#111b2b;padding:7px 12px;border-radius:11px;color:#cbd5e3;font-size:11px;white-space:nowrap}
 .day{margin-top:27px}.status-group{margin:16px 0 22px}.status-group>.day-head{font-size:14px;margin-bottom:10px}.status-group.live>.day-head{color:var(--red)}.status-group.upcoming>.day-head{color:var(--lime)}.status-group.finished>.day-head{color:#aebbd0}.day-head{display:flex;align-items:center;gap:10px;margin:0 0 13px;font-size:15px;font-weight:900}.day-head:after{content:'';height:1px;background:var(--line);flex:1}.count{font-size:11px;color:var(--muted);font-weight:600}
-.grid{display:flex;gap:13px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 13px;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:#53647b #111b2b;-webkit-overflow-scrolling:touch;direction:rtl}.grid::-webkit-scrollbar{height:6px}.grid::-webkit-scrollbar-track{background:#111b2b;border-radius:8px}.grid::-webkit-scrollbar-thumb{background:#53647b;border-radius:8px}.grid>.match{flex:0 0 320px;scroll-snap-align:start}.grid>.empty{flex:0 0 100%;width:100%;scroll-snap-align:none}
+.grid{display:flex;gap:13px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 13px;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:#53647b #111b2b;-webkit-overflow-scrolling:touch;direction:rtl}.grid::-webkit-scrollbar{height:6px}.grid::-webkit-scrollbar-track{background:#111b2b;border-radius:8px}.grid::-webkit-scrollbar-thumb{background:#53647b;border-radius:8px}.grid>.match{flex:0 0 320px;scroll-snap-align:start}.grid.single{justify-content:center}.grid>.empty{flex:0 0 100%;width:100%;scroll-snap-align:none}
 .match{min-width:0;border:1px solid #29394f;border-radius:18px;padding:16px 17px;background:linear-gradient(145deg,#152237,#101a29);box-shadow:0 9px 25px #0002;transition:.2s}
 .match:hover{border-color:#70884b;transform:translateY(-2px)}
 .meta{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#bac6d7;font-size:11px}.league{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.state{white-space:nowrap;border:1px solid #ffffff12;background:#ffffff08;padding:3px 9px;border-radius:20px;color:#aebbd0;font-size:10px}
@@ -151,7 +151,8 @@ function matchGroup(items){
  for(const k of Object.keys(buckets)) buckets[k].sort((a,b)=>new Date(a.kickoff_at)-new Date(b.kickoff_at));
  return groups.map(g=>{
   const list=buckets[g.key];
-  return '<section class="status-group '+g.key+'"><h4 class="day-head">'+g.label+' <span class="count">'+list.length+' مباراة</span></h4><div class="grid">'+(list.length?list.map(renderMatch).join(''):'<div class="empty">لا توجد مباريات في هذا القسم حالياً</div>')+'</div></section>';
+  const gridClass=list.length===1?"grid single":"grid";
+  return '<section class="status-group '+g.key+'"><h4 class="day-head">'+g.label+' <span class="count">'+list.length+' مباراة</span></h4><div class="'+gridClass+'">'+(list.length?list.map(renderMatch).join(''):'<div class="empty">لا توجد مباريات في هذا القسم حالياً</div>')+'</div></section>';
  }).join('');
 }
 function day(label,items,id){return '<section class="day-panel" id="'+id+'"><h3 class="day-head">'+label+' <span class="count">'+items.length+' مباراة إجمالاً</span></h3>'+matchGroup(items)+'</section>'}
