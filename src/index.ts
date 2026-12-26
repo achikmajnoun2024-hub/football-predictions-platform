@@ -34,77 +34,110 @@ const page = `<!doctype html>
 <title>AI BET PLATFORM | توقعات كرة القدم</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
-:root{color-scheme:dark;--bg:#090e18;--panel:#111b2b;--panel2:#172438;--line:#26364c;--text:#f5f7fb;--muted:#93a2b8;--lime:#c8f36c;--red:#ff777e;--gold:#f0c66c}
+:root{color-scheme:dark;--bg:#080d17;--surface:#101a2a;--surface-2:#152238;--surface-3:#1b2a40;--line:#293a52;--text:#f4f7fc;--muted:#91a2b9;--lime:#c9f36b;--lime-2:#a8dc45;--red:#ff737d;--gold:#f2c66d;--blue:#78aaff}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(ellipse at 50% -20%,#1c3150 0,transparent 48%),var(--bg);color:var(--text);font:15px/1.65 'Cairo',system-ui,sans-serif;min-height:100vh}
-.top{height:72px;position:sticky;top:0;z-index:10;background:#090e18ed;backdrop-filter:blur(18px);border-bottom:1px solid #ffffff12}
-.top-inner{max-width:1080px;height:100%;margin:auto;padding:0 22px;display:flex;align-items:center;justify-content:space-between}
-.brand{display:flex;align-items:center;gap:12px;font-weight:900;font-size:20px;letter-spacing:.3px}.mark{width:45px;height:45px;border-radius:15px;background:linear-gradient(145deg,#d9ff83,#a9df45);color:#101827;display:grid;place-items:center;box-shadow:0 6px 25px #c8f36c35;border:1px solid #e6ffae55}.mark svg{width:31px;height:31px}.brand b{color:var(--lime)}.brand-name{display:flex;align-items:baseline;gap:5px;white-space:nowrap}.brand-name small{font-size:9px;letter-spacing:2px;color:#91a2b9;font-weight:800;margin-inline-start:3px}#connection{display:none!important}
-.connection{display:flex;align-items:center;gap:8px;color:#b9c6d8;font-size:12px;background:#121d2d;border:1px solid var(--line);border-radius:30px;padding:7px 12px}.dot{width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px #c8f36c18}
-main{max-width:1080px;margin:auto;padding:34px 22px 64px}
-.hero{position:relative;overflow:hidden;border:1px solid #ffffff14;border-radius:25px;padding:29px 30px;margin-bottom:30px;background:linear-gradient(115deg,#192941,#101a2a 65%,#142033);box-shadow:0 20px 55px #0003}
-.hero:after{content:'⚽';position:absolute;left:30px;top:15px;font-size:110px;opacity:.045;transform:rotate(-18deg)}
-.kicker{color:var(--lime);font-size:12px;font-weight:800;display:flex;align-items:center;gap:8px}
-h1{font-size:clamp(27px,5vw,43px);line-height:1.35;margin:10px 0 5px;font-weight:900;letter-spacing:-1px}.hero p{margin:0;color:#aab8cb;font-size:14px;max-width:610px}
-.hero-foot{display:flex;align-items:center;gap:9px;margin-top:21px;color:#d8e1ed;font-size:12px}.hero-foot strong{color:var(--lime)}
-.heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:28px 0 17px}.heading h2{margin:0;font-size:21px;font-weight:900}.heading p{margin:3px 0 0;color:var(--muted);font-size:12px}.date{border:1px solid var(--line);background:#111b2b;padding:7px 12px;border-radius:11px;color:#cbd5e3;font-size:11px;white-space:nowrap}
-.day{margin-top:27px}.status-group{margin:16px 0 22px}.status-group>.day-head{font-size:14px;margin-bottom:10px}.status-group.live>.day-head{color:var(--red)}.status-group.upcoming>.day-head{color:var(--lime)}.status-group.finished>.day-head{color:#aebbd0}.day-head{display:flex;align-items:center;gap:10px;margin:0 0 13px;font-size:15px;font-weight:900}.day-head:after{content:'';height:1px;background:var(--line);flex:1}.count{font-size:11px;color:var(--muted);font-weight:600}
-.grid{display:flex;gap:13px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 13px;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:#53647b #111b2b;-webkit-overflow-scrolling:touch;direction:rtl}.grid::-webkit-scrollbar{height:6px}.grid::-webkit-scrollbar-track{background:#111b2b;border-radius:8px}.grid::-webkit-scrollbar-thumb{background:#53647b;border-radius:8px}.grid>.match{flex:0 0 320px;scroll-snap-align:start}.grid.single{justify-content:center}.grid>.empty{flex:0 0 100%;width:100%;scroll-snap-align:none}
-.match{min-width:0;border:1px solid #29394f;border-radius:18px;padding:16px 17px;background:linear-gradient(145deg,#152237,#101a29);box-shadow:0 9px 25px #0002;transition:.2s}
-.match:hover{border-color:#70884b;transform:translateY(-2px)}
-.meta{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#bac6d7;font-size:11px}.league{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.state{white-space:nowrap;border:1px solid #ffffff12;background:#ffffff08;padding:3px 9px;border-radius:20px;color:#aebbd0;font-size:10px}
-.teams{display:grid;grid-template-columns:minmax(0,1fr) 58px minmax(0,1fr);align-items:center;gap:7px;padding:17px 0 16px}
-.team{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;min-width:0}.crest{width:53px;height:53px;border-radius:16px;background:linear-gradient(145deg,#263b59,#1b2b42);border:1px solid #ffffff14;display:grid;place-items:center;position:relative;overflow:hidden;color:#e8eff8;font-size:13px;font-weight:900}.crest img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px;background:#fff;border-radius:15px}.team-name{font-size:12px;line-height:1.45;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:34px}
-.center{text-align:center;color:var(--muted);font-size:10px;line-height:1.5}.center strong{display:block;color:#f4f7fb;font-size:16px;font-weight:900;direction:ltr}.center small{font-size:9px}
-.pick{border-top:1px solid #ffffff12;padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px}.pick-info{min-width:0}.pick-caption{font-size:9px;color:#9aa9bd;font-weight:800}.pick-name{font-size:15px;color:var(--lime);font-weight:900;line-height:1.5}.pick-market{font-size:10px;color:#9eacc0}.confidence{text-align:left;flex:none}.confidence b{display:block;color:var(--lime);font-size:19px;line-height:1.3;direction:ltr}.confidence span{font-size:9px;color:#aab7c9}
-.result{display:inline-flex;margin-top:7px;padding:3px 8px;border-radius:7px;font-size:10px;font-weight:800;background:#ffffff0b;color:#b7c4d5}.won{color:var(--lime);background:#c8f36c16}.lost{color:var(--red);background:#ff777e16}.void{color:var(--gold);background:#f0c66c16}
-.no-pick{border-top:1px solid #ffffff12;padding-top:12px;color:#b5c1d1;font-size:11px;display:flex;align-items:center;gap:8px}.no-pick i{width:7px;height:7px;border-radius:50%;background:var(--gold)}
-.empty{grid-column:1/-1;text-align:center;padding:27px 14px;border:1px dashed #34445a;border-radius:15px;color:#9aa9bd;background:#111b2b;font-size:12px}
-.notice{margin-top:25px;border:1px solid #ffffff12;border-radius:13px;padding:12px 15px;background:#ffffff06;color:#8f9eb2;font-size:10px;line-height:1.9}
-
-/* Centered editorial layout */
-.top-inner{position:relative;justify-content:center}
-.connection{position:absolute;left:22px}
-.hero{text-align:center}
-.kicker{justify-content:center}
-.hero p{margin-inline:auto}
-.hero-foot{justify-content:center;flex-wrap:wrap}
-.heading{flex-direction:column;align-items:center;text-align:center}
-.date{align-self:center}
-.day-head{justify-content:center;text-align:center}
-.day-head:before{content:'';height:1px;background:var(--line);flex:1}
-.day-head:after{flex:1}
-.status-group>.day-head{justify-content:center}
-.meta{justify-content:center;flex-wrap:wrap;text-align:center}
-.pick{justify-content:center;text-align:center}
-.pick-info{text-align:center}
-.confidence{text-align:center}
-.no-pick{justify-content:center;text-align:center}
-
-footer{border-top:1px solid #ffffff12;padding:18px 22px;text-align:center;color:#718096;font-size:10px}
-.day-tabs{display:flex;justify-content:center;gap:10px;margin:0 auto 20px;padding:6px;background:#111b2b;border:1px solid var(--line);border-radius:15px;max-width:360px}.day-tab{flex:1;border:0;border-radius:10px;padding:11px 16px;background:transparent;color:#aebbd0;font:800 14px 'Cairo',sans-serif;cursor:pointer;transition:.2s}.day-tab.active{background:var(--lime);color:#101827;box-shadow:0 4px 16px #c8f36c22}.day-panel{min-height:160px}.day-panel[hidden]{display:none}
-@media(max-width:700px){main{padding:20px 13px 45px}.top-inner{padding:0 14px}.connection{left:14px}.hero{padding:22px 19px;border-radius:20px}.hero:after{font-size:80px;left:13px}.grid{gap:10px}.grid>.match{flex-basis:min(84vw,330px)}.heading{align-items:flex-start;flex-direction:column}.date{align-self:flex-start}.match{padding:14px 15px}.crest{width:49px;height:49px}.teams{padding:14px 0 13px}.team-name{font-size:11px}.pick-name{font-size:14px}}
-
-/* Enforce true centered alignment on desktop and mobile */
-body,main,.hero,.hero h1,.hero p,.hero-foot,.heading,.heading>div,.day,.status-group,.day-head,.match,.meta,.teams,.team,.team-name,.center,.pick,.pick-info,.pick-caption,.pick-name,.pick-market,.confidence,.no-pick,.notice,footer{text-align:center}
-.heading{align-items:center!important;justify-content:center}
-.heading>div{width:100%}
-.date{align-self:center!important}
-.day-head{justify-content:center!important}
-.hero p{margin-left:auto!important;margin-right:auto!important}
-.hero-foot{justify-content:center!important}
-.meta{justify-content:center!important}
-.pick{justify-content:center!important}
-.pick-info{flex:1}
-.confidence{min-width:90px}
-.no-pick{justify-content:center!important}
-
+html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -18%,#1b3454 0,transparent 48%),radial-gradient(ellipse at 100% 45%,#12213a 0,transparent 34%),var(--bg);color:var(--text);font:15px/1.7 'Cairo',system-ui,sans-serif}
+button{font:inherit}
+.top{height:76px;position:sticky;top:0;z-index:20;background:#080d17eF;backdrop-filter:blur(18px);border-bottom:1px solid #ffffff12}
+.top-inner{max-width:1240px;height:100%;margin:auto;padding:0 26px;display:flex;align-items:center;justify-content:space-between;position:relative}
+.brand{display:flex;align-items:center;gap:12px;font-weight:900;font-size:21px;letter-spacing:.4px}
+.mark{width:46px;height:46px;border-radius:16px;background:linear-gradient(145deg,#e2ff9b,#a7df45);color:#101827;display:grid;place-items:center;box-shadow:0 8px 28px #c8f36c30;border:1px solid #efffc477}
+.mark svg{width:31px;height:31px}
+.brand b{color:var(--lime)}
+.brand-name{display:flex;align-items:baseline;gap:5px;white-space:nowrap}
+.brand-name small{font-size:9px;letter-spacing:2px;color:#9aabc2;font-weight:800;margin-inline-start:4px}
+#connection{display:flex!important}
+.connection{align-items:center;gap:9px;color:#c0cddd;font-size:11px;background:#111c2c;border:1px solid var(--line);border-radius:30px;padding:8px 13px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px #c8f36c18;flex:none}
+main{max-width:1240px;margin:auto;padding:34px 26px 70px}
+.hero{position:relative;overflow:hidden;border:1px solid #ffffff17;border-radius:28px;padding:38px 34px 34px;margin-bottom:35px;background:linear-gradient(115deg,#1b2e49,#111d30 62%,#17263b);box-shadow:0 24px 65px #0004;text-align:center}
+.hero:before{content:'';position:absolute;width:320px;height:320px;border:1px solid #c8f36c13;border-radius:50%;left:-115px;top:-170px;box-shadow:0 0 0 28px #c8f36c08,0 0 0 58px #c8f36c05}
+.hero:after{content:'⚽';position:absolute;right:30px;bottom:-42px;font-size:150px;opacity:.045;transform:rotate(-18deg);pointer-events:none}
+.kicker{color:var(--lime);font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;gap:9px;letter-spacing:.2px}
+.kicker:before,.kicker:after{content:'';width:24px;height:1px;background:#c8f36c70}
+h1{font-size:clamp(28px,5vw,46px);line-height:1.35;margin:13px 0 9px;font-weight:900;letter-spacing:-1px}
+.hero p{margin:0 auto;color:#b3c1d3;font-size:14px;max-width:650px}
+.hero-foot{display:flex;align-items:center;justify-content:center;gap:11px;flex-wrap:wrap;margin-top:24px;color:#dce5f1;font-size:12px}
+.hero-foot strong{color:var(--lime);font-weight:900}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:0 0 18px}
+.heading h2{margin:0;font-size:23px;font-weight:900;letter-spacing:-.3px}
+.heading p{margin:3px 0 0;color:var(--muted);font-size:12px}
+.date{border:1px solid var(--line);background:#111c2c;padding:8px 14px;border-radius:12px;color:#cbd6e5;font-size:11px;white-space:nowrap}
+.day-tabs{display:flex;justify-content:center;gap:7px;margin:0 auto 24px;padding:6px;background:#0e1827;border:1px solid #293a52;border-radius:16px;max-width:390px;box-shadow:0 8px 24px #0002}
+.day-tab{flex:1;border:0;border-radius:11px;padding:11px 15px;background:transparent;color:#aebdd0;font:800 14px 'Cairo',sans-serif;cursor:pointer;transition:background .18s,color .18s,transform .18s}
+.day-tab:hover{color:#fff;background:#ffffff0a}
+.day-tab.active{background:linear-gradient(135deg,#d9fb8e,#b9e85a);color:#101827;box-shadow:0 5px 18px #c8f36c25}
+.day-panel{min-height:150px}
+.day-panel[hidden]{display:none}
+.day-overview{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 17px;margin:0 0 22px;border:1px solid #ffffff12;border-radius:17px;background:linear-gradient(100deg,#15243a,#101a2a)}
+.day-overview h3{margin:0;font-size:17px;font-weight:900}
+.day-overview p{margin:2px 0 0;color:var(--muted);font-size:11px}
+.day-stats{display:flex;gap:8px;flex-wrap:wrap}
+.day-stat{padding:5px 10px;border:1px solid #ffffff13;background:#ffffff08;border-radius:9px;color:#bdc9d9;font-size:10px;font-weight:800;white-space:nowrap}
+.day-stat.live{color:var(--red);border-color:#ff737d35;background:#ff737d0c}
+.day-stat.upcoming{color:var(--lime);border-color:#c8f36c30;background:#c8f36c0b}
+.status-group{margin:0 0 28px}
+.status-group>.day-head{display:flex;align-items:center;gap:10px;margin:0 0 13px;font-size:15px;font-weight:900}
+.day-head:after{content:'';height:1px;background:linear-gradient(90deg,var(--line),transparent);flex:1}
+.day-head:before{content:'';height:1px;background:linear-gradient(270deg,var(--line),transparent);flex:1}
+.status-group.live>.day-head{color:var(--red)}
+.status-group.upcoming>.day-head{color:var(--lime)}
+.status-group.finished>.day-head{color:#aebbd0}
+.status-group.postponed>.day-head{color:var(--gold)}
+.count{font-size:10px;color:var(--muted);font-weight:700;white-space:nowrap}
+.grid{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;padding:3px 2px 15px;scroll-snap-type:x mandatory;scrollbar-width:thin;scrollbar-color:#53647b #111b2b;-webkit-overflow-scrolling:touch;direction:rtl}
+.grid::-webkit-scrollbar{height:6px}
+.grid::-webkit-scrollbar-track{background:#111b2b;border-radius:8px}
+.grid::-webkit-scrollbar-thumb{background:#53647b;border-radius:8px}
+.grid>.match{flex:0 0 326px;scroll-snap-align:start}
+.grid.single{justify-content:center}
+.grid>.empty{flex:0 0 100%;width:100%;scroll-snap-align:none}
+.match{min-width:0;position:relative;border:1px solid #2a3c55;border-radius:20px;padding:16px 17px 15px;background:linear-gradient(150deg,#17263b,#101a29 78%);box-shadow:0 12px 28px #00025;transition:border-color .2s,transform .2s,box-shadow .2s}
+.match:hover{border-color:#819d53;transform:translateY(-3px);box-shadow:0 17px 34px #0004}
+.meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid #ffffff0c;color:#bac7d8;font-size:10px}
+.league{font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:70%;text-align:right}
+.state{white-space:nowrap;border:1px solid #ffffff15;background:#ffffff08;padding:3px 9px;border-radius:20px;color:#b8c5d6;font-size:9px;font-weight:800}
+.live .state{color:var(--red);border-color:#ff737d3b;background:#ff737d10}
+.teams{display:grid;grid-template-columns:minmax(0,1fr) 68px minmax(0,1fr);align-items:center;gap:7px;padding:19px 0 17px}
+.team{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;min-width:0}
+.crest{width:61px;height:61px;border-radius:18px;display:grid;place-items:center;position:relative;overflow:hidden;color:#fff;font-size:15px;font-weight:900;isolation:isolate;box-shadow:0 7px 18px #0003}
+.crest.is-fallback{background:linear-gradient(145deg,hsl(var(--crest-hue) 72% 48%),hsl(calc(var(--crest-hue) + 32) 72% 24%));border:1px solid #ffffff35}
+.crest.is-fallback:before{content:'';position:absolute;inset:5px;border:1px solid #ffffff65;border-radius:13px;opacity:.65}
+.crest.is-fallback:after{content:'✦';position:absolute;top:3px;right:8px;font-size:9px;color:#ffffffa8}
+.crest.has-image{background:#f6f8fb;border:1px solid #ffffff25}
+.crest img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px;background:#f6f8fb;border-radius:17px;z-index:2}
+.crest-fallback{position:relative;z-index:1;text-shadow:0 2px 5px #0005;letter-spacing:.4px}
+.team-name{font-size:12px;line-height:1.45;font-weight:900;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:35px;color:#eef3fa}
+.center{text-align:center;color:var(--muted);font-size:10px;line-height:1.45}
+.center strong{display:block;color:#f7f9fc;font-size:18px;font-weight:900;direction:ltr;letter-spacing:.4px}
+.center small{font-size:9px;color:#91a2b9}
+.pick{border-top:1px solid #ffffff13;padding-top:13px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pick-info{min-width:0;text-align:right;flex:1}
+.pick-caption{font-size:9px;color:#9eafc4;font-weight:800}
+.pick-name{font-size:15px;color:var(--lime);font-weight:900;line-height:1.55}
+.pick-market{font-size:10px;color:#a4b2c5}
+.confidence{text-align:center;flex:none;min-width:83px;padding:5px 8px;border-radius:12px;background:#c8f36c0b;border:1px solid #c8f36c20}
+.confidence b{display:block;color:var(--lime);font-size:19px;line-height:1.3;direction:ltr}
+.confidence span{font-size:9px;color:#b1c0d2}
+.result{display:inline-flex;margin-top:7px;padding:3px 8px;border-radius:7px;font-size:10px;font-weight:800;background:#ffffff0b;color:#b7c4d5}
+.won{color:var(--lime);background:#c8f36c16}
+.lost{color:var(--red);background:#ff777e16}
+.void{color:var(--gold);background:#f0c66c16}
+.no-pick{border-top:1px solid #ffffff12;padding-top:13px;color:#b5c1d1;font-size:11px;display:flex;align-items:center;gap:8px}
+.no-pick i{width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 4px #f0c66c12}
+.empty{grid-column:1/-1;text-align:center;padding:28px 16px;border:1px dashed #3a4d66;border-radius:17px;color:#aab8ca;background:#111c2b;font-size:12px}
+.notice{margin-top:28px;border:1px solid #ffffff12;border-radius:14px;padding:13px 16px;background:#ffffff05;color:#91a1b6;font-size:10px;line-height:1.9;text-align:center}
+footer{border-top:1px solid #ffffff12;padding:20px 22px;text-align:center;color:#718096;font-size:10px}
+@media(max-width:760px){.top{height:68px}.top-inner{padding:0 14px}.brand{font-size:18px;gap:9px}.mark{width:41px;height:41px;border-radius:14px}.brand-name small{font-size:8px;letter-spacing:1.4px}.connection{font-size:0;padding:9px}.connection .dot{width:9px;height:9px}main{padding:22px 13px 48px}.hero{padding:27px 17px 25px;border-radius:22px;margin-bottom:27px}.hero:after{font-size:95px;right:4px;bottom:-25px}h1{font-size:29px}.hero p{font-size:12px}.hero-foot{font-size:10px;gap:7px;margin-top:18px}.heading{align-items:flex-start;flex-direction:column;gap:9px}.heading h2{font-size:20px}.date{align-self:flex-start}.day-tabs{margin-bottom:19px}.day-overview{align-items:flex-start;flex-direction:column;padding:13px}.day-overview h3{font-size:16px}.day-stats{gap:6px}.day-stat{font-size:9px;padding:4px 8px}.status-group{margin-bottom:23px}.status-group>.day-head{font-size:13px}.grid{gap:11px}.grid>.match{flex-basis:min(86vw,340px)}.match{padding:14px 14px 13px}.crest{width:56px;height:56px;border-radius:16px}.teams{grid-template-columns:minmax(0,1fr) 61px minmax(0,1fr);padding:16px 0 14px}.team-name{font-size:11px}.pick-name{font-size:14px}.confidence{min-width:76px}.notice{font-size:9px}}
+@media(min-width:1100px){main{padding-top:40px}.hero{padding-top:43px;padding-bottom:39px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;transition:none!important}}
 </style>
 </head>
 <body>
 <header class="top"><div class="top-inner"><div class="brand"><span class="mark" aria-label="AI Bet Platform logo"><svg viewBox="0 0 64 64" role="img" aria-hidden="true"><path d="M32 4 55 17v30L32 60 9 47V17L32 4Z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="m32 13 12 7v14l-12 7-12-7V20l12-7Z" fill="#101827" stroke="currentColor" stroke-width="2"/><path d="m26 32 6-12 6 12M28.5 27h7M18 44l7-4M46 44l-7-4M14 22l6 1M50 22l-6 1" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14" cy="22" r="2.4" fill="currentColor"/><circle cx="50" cy="22" r="2.4" fill="currentColor"/><circle cx="18" cy="44" r="2.4" fill="currentColor"/><circle cx="46" cy="44" r="2.4" fill="currentColor"/></svg></span><span class="brand-name"><b>AI</b> BET <small>PLATFORM</small></span></div><div class="connection" id="connection"><i class="dot"></i><span>جاري الاتصال</span></div></div></header>
 <main>
-<section class="hero"><div class="kicker">✦ منصة تحليل كرة القدم</div><h1>اقرأ المباراة قبل صافرة البداية</h1><p>تحليلات إحصائية وتوقع واحد مختار لكل مباراة، مع توضيح مستوى الثقة ونتيجة التوقع بعد نهاية اللقاء.</p><div class="hero-foot"><strong>مباراة واحدة</strong><span>•</span><strong>توقع واحد</strong><span>•</span><span>بتوقيت الجزائر</span></div></section>
+<section class="hero"><div class="kicker">✦ مركز التحليل الذكي لكرة القدم</div><h1>كل مواجهة… قراءة أعمق قبل صافرة البداية</h1><p>تحليلات إحصائية وتوقع واحد مختار لكل مباراة، مع توضيح مستوى الثقة ونتيجة التوقع بعد نهاية اللقاء.</p><div class="hero-foot"><strong>مباراة واحدة</strong><span>•</span><strong>توقع واحد</strong><span>•</span><span>بتوقيت الجزائر</span></div></section>
 <section><div class="heading"><div><h2>مباريات اليوم وغداً</h2><p>تابع المواجهات والتوقعات في مكان واحد</p></div><div class="date" id="dates">جارٍ تحميل التاريخ</div></div><div id="matches"><div class="empty">جارٍ تحميل المباريات…</div></div><div class="notice">التوقعات المعروضة تجريبية وتعتمد على تحليل إحصائي للبيانات المتاحة. نسبة الثقة تقدير احتمالي وليست ضماناً للنتيجة أو توصية بالمراهنة.</div></section>
 </main><footer>© AI BET PLATFORM — جميع الحقوق محفوظة · توقيت الجزائر</footer>
 <script>
@@ -124,7 +157,7 @@ function selectionLabel(v){
  return v||'قيد التحليل';
 }
 const initials=n=>{const a=String(n||'').trim().split(/\s+/).filter(Boolean);return a.length>1?(a[0][0]+a[a.length-1][0]).toUpperCase():(a[0]||'FC').slice(0,2).toUpperCase()};
-function crest(url,name){return '<div class="crest">'+esc(initials(name))+(url?'<img src="'+esc(url)+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</div>'}
+function crest(url,name){const letters=initials(name);const hue=[...String(name||'')].reduce((n,c)=>((n*31+c.charCodeAt(0))>>>0),7)%360;const hasImage=Boolean(url);return '<div class="crest '+(hasImage?'has-image':'is-fallback')+'" style="--crest-hue:'+hue+'"><span class="crest-fallback">'+esc(letters)+'</span>'+(hasImage?'<img src="'+esc(url)+'" alt="شعار '+esc(name)+'" loading="lazy" onerror="this.remove();this.parentElement.classList.remove(\'has-image\');this.parentElement.classList.add(\'is-fallback\')">':'')+'</div>'}
 function renderMatch(m){
  const p=Array.isArray(m.predictions)?m.predictions[0]:m.predictions;
  const home=m.home_team?.name||'الفريق المضيف',away=m.away_team?.name||'الفريق الضيف';
@@ -161,13 +194,14 @@ function matchGroup(items){
   buckets[group].push(m);
  }
  for(const k of Object.keys(buckets)) buckets[k].sort((a,b)=>competitionPriority(a)-competitionPriority(b)||new Date(a.kickoff_at)-new Date(b.kickoff_at));
- return groups.map(g=>{
+ const sections=groups.filter(g=>buckets[g.key].length>0).map(g=>{
   const list=buckets[g.key];
   const gridClass=list.length===1?"grid single":"grid";
-  return '<section class="status-group '+g.key+'"><h4 class="day-head">'+g.label+' <span class="count">'+list.length+' مباراة</span></h4><div class="'+gridClass+'">'+(list.length?list.map(renderMatch).join(''):'<div class="empty">لا توجد مباريات في هذا القسم حالياً</div>')+'</div></section>';
+  return '<section class="status-group '+g.key+'"><h4 class="day-head">'+g.label+' <span class="count">'+list.length+' مباراة</span></h4><div class="'+gridClass+'">'+list.map(renderMatch).join('')+'</div></section>';
  }).join('');
+ return sections||'<div class="empty">لا توجد مباريات مسجلة لهذا اليوم حالياً</div>';
 }
-function day(label,items,id){return '<section class="day-panel" id="'+id+'"><h3 class="day-head">'+label+' <span class="count">'+items.length+' مباراة إجمالاً</span></h3>'+matchGroup(items)+'</section>'}
+function day(label,items,id){const live=items.filter(m=>['live','in_progress','in-play','paused','1h','2h','ht'].includes(String(m.status||'').toLowerCase())).length;const upcoming=items.filter(m=>['scheduled','timed'].includes(String(m.status||'').toLowerCase())).length;const finished=items.filter(m=>['finished','ft','awarded','after_extra_time','after_penalties'].includes(String(m.status||'').toLowerCase())).length;return '<section class="day-panel" id="'+id+'"><div class="day-overview"><div><h3>'+label+'</h3><p>'+items.length+' مباراة ضمن جدول هذا اليوم</p></div><div class="day-stats"><span class="day-stat live">مباشرة '+live+'</span><span class="day-stat upcoming">قادمة '+upcoming+'</span><span class="day-stat">منتهية '+finished+'</span></div></div>'+matchGroup(items)+'</section>'}
 function showDay(which){
  document.querySelectorAll('.day-tab').forEach(button=>{const active=button.dataset.day===which;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});
  document.getElementById('today-panel').hidden=which!=='today';
