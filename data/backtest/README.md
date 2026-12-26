@@ -26,4 +26,6 @@ Example holdout changes:
 
 The backtest now reports a separate chronological 1X2 evaluation for each competition, including raw accuracy, multiclass Brier score and log loss. Where a competition has at least 100 chronological training predictions and 50 later holdout predictions, it also fits a temperature parameter on that competition's earlier sample and reports the untouched later holdout both before and after scaling.
 
+The parameter sensitivity report also compares two additional Dixon-Coles low-score correction settings (rho = 0 and rho = -0.12) against the baseline rho = -0.06. These are diagnostic alternatives only; the production research model default remains unchanged until a setting shows repeatable improvement on untouched chronological holdouts.
+
 Expected-goals diagnostics are calculated on the later 30% of each competition's V2 forecasts: home/away MAE, RMSE and signed bias. Positive bias means the model over-predicts goals; negative bias means it under-predicts. These diagnostics are not used to tune or change the live model. League-specific parameters must only be considered after adequate sample sizes and repeatable holdout improvements.
