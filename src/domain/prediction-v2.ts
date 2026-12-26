@@ -7,7 +7,7 @@
  */
 import type { HistoricalResult, UpcomingFixture } from "./poisson";
 
-export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2.4-xg-calibrated";
+export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2.4-xg-experimental";
 
 export type MarketV2 =
   | "1X2" | "DOUBLE_CHANCE" | "DRAW_NO_BET"

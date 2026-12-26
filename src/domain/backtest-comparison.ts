@@ -265,8 +265,8 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     { key: "bivariate10", options: { sharedGoalRate: 0.10, rho: 0 } },
     { key: "bivariate15", options: { sharedGoalRate: 0.15, rho: 0 } },
     { key: "bivariateAuto", options: { estimateSharedGoalRate: true, rho: 0 } },
-    { key: "goalOnly", options: { xgBlend: 0 } },
     { key: "xgBlend25", options: { xgBlend: 0.25 } },
+    { key: "xgBlend50", options: { xgBlend: 0.50 } },
     { key: "xgBlend75", options: { xgBlend: 0.75 } }
   ] as const;
   const v2SelectionSamples = new Map<string, BinarySample[]>();
@@ -312,7 +312,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       const actual = fixture.homeScore! > fixture.awayScore! ? 0 : fixture.homeScore === fixture.awayScore ? 1 : 2;
       const hasXgHistory = xgCompetitions.has(fixture.competitionId);
       for (const variant of parameterVariants) {
-        const isXgVariant = variant.key === "goalOnly" || variant.key.startsWith("xgBlend");
+        const isXgVariant = variant.key.startsWith("xgBlend");
         if (variant.key !== "baseline" &&
             (isXgVariant ? !hasXgHistory : !diagnosticCompetitions.has(fixture.competitionId))) continue;
         const model = variant.key === "baseline" ? v2 : predictMatchV2(target, competitionHistory, undefined, variant.options);
@@ -413,8 +413,8 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const parameterSensitivity = [...sensitivityCompetitions].filter(competitionId => competitionFixtures.has(competitionId)).sort().flatMap(competitionId => {
     const byVariant = parameterSamples.get(competitionId) ?? new Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number; kickoffAt: string }>>();
     const applicableVariants = competitionId.startsWith("xgmind:")
-      ? parameterVariants.filter(variant => variant.key === "baseline" || variant.key === "goalOnly" || variant.key.startsWith("xgBlend"))
-      : parameterVariants.filter(variant => variant.key !== "goalOnly" && !variant.key.startsWith("xgBlend"));
+      ? parameterVariants.filter(variant => variant.key === "baseline" || variant.key.startsWith("xgBlend"))
+      : parameterVariants.filter(variant => !variant.key.startsWith("xgBlend"));
     return applicableVariants.map(variant => {
       const rows = byVariant.get(variant.key) ?? [];
       const [training, holdout] = splitChronologicallyByDay(rows);
