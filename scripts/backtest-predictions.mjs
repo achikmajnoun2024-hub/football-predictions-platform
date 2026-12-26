@@ -205,4 +205,39 @@ if (!Array.isArray(rows) || rows.some(x => !x || typeof x.id !== "string" || typ
   throw new Error("Input must be a JSON array of HistoricalResult rows.");
 }
 const result = runPredictionComparison(rows);
-console.log(JSON.stringify({ input: inputIndex >= 0 ? inputPaths.join(",") : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "combined-legacy-openfootball-and-footballcharts-92-league-fixtures", result }, null, 2));
+const isXgArchive = inputPaths.some(path => path.includes("xgmind-xg-history"));
+let xgArchiveAudit;
+if (isXgArchive) {
+  const xgRows = rows.filter(match =>
+    Number.isFinite(match.xgHome) && match.xgHome >= 0 &&
+    Number.isFinite(match.xgAway) && match.xgAway >= 0
+  );
+  if (!xgRows.length) throw new Error("Independent xG backtest contains no valid paired xG observations.");
+  const variants = ["baseline", "xgBlend25", "xgBlend50", "xgBlend75"].map(variant => {
+    const entries = result.parameterSensitivity.filter(row => row.variant === variant);
+    return {
+      variant,
+      competitions: entries.length,
+      trainingSamples: entries.reduce((sum, row) => sum + row.trainingSamples, 0),
+      holdoutSamples: entries.reduce((sum, row) => sum + row.holdoutSamples, 0),
+      holdoutBrier: entries.reduce((sum, row) => sum + (row.holdout.multiclassBrier ?? 0) * row.holdoutSamples, 0) /
+        Math.max(1, entries.reduce((sum, row) => sum + (row.holdout.multiclassBrier === null ? 0 : row.holdoutSamples), 0)),
+      holdoutLogLoss: entries.reduce((sum, row) => sum + (row.holdout.logLoss ?? 0) * row.holdoutSamples, 0) /
+        Math.max(1, entries.reduce((sum, row) => sum + (row.holdout.logLoss === null ? 0 : row.holdoutSamples), 0))
+    };
+  });
+  if (variants.some(row => row.holdoutSamples === 0)) {
+    throw new Error("Independent xG backtest did not produce non-empty chronological holdouts for baseline and every xG blend variant.");
+  }
+  xgArchiveAudit = {
+    inputMatches: rows.length,
+    validPairedXgMatches: xgRows.length,
+    xgDataCoverage: xgRows.length / Math.max(1, rows.length),
+    variants
+  };
+}
+console.log(JSON.stringify({
+  input: inputIndex >= 0 ? inputPaths.join(",") : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "combined-legacy-openfootball-and-footballcharts-92-league-fixtures",
+  ...(xgArchiveAudit ? { xgArchiveAudit } : {}),
+  result
+}, null, 2));
