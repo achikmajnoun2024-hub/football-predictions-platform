@@ -66,7 +66,7 @@ const smokeXgHistory = smokeHistory.map(match => ({
   xgHome: Math.max(0, match.homeScore * 0.85 + 0.2),
   xgAway: Math.max(0, match.awayScore * 0.85 + 0.1)
 }));
-const smokeXg = predictMatchV2(smokeFixture, smokeXgHistory, issuedAt);
+const smokeXg = predictMatchV2(smokeFixture, smokeXgHistory, issuedAt, { xgBlend: 0.5 });
 assert(smokeXg && smokeXg.diagnostics.xgCoverage > 0.9, "historical xG should be detected and blended when available");
 const sameDayXgLeak = {
   id: "same-day-xg-leak", competitionId: "smoke-competition",
