@@ -9,6 +9,8 @@ Source: https://github.com/openfootball/football.json
 
 For conservative chronological evaluation, imported fixtures use date-only timestamps at 12:00 UTC. This deliberately treats all matches on the same calendar date within a competition as simultaneous, preventing one result from leaking into another same-day prediction when reliable kickoff time zones are unavailable. Matches without a full-time score are excluded.
 
+The backtest command also runs deterministic engine smoke checks on every CI run: probability bounds and sums, BTTS complementarity, bivariate-grid validity, and invariance to same-day/future results (a direct guard against temporal leakage).
+
 These fixed fixtures are used only for reproducible offline model evaluation. They are not read by the live Worker and do not modify Supabase production data. The OpenFootball source is volunteer-maintained; coverage and completeness can vary by league and season.
 
 ## V2.1 probability calibration
