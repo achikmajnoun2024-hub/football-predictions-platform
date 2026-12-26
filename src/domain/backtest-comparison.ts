@@ -156,7 +156,8 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const v2SelectionSamples = new Map<string, BinarySample[]>();
 
   for (const fixture of finished) {
-    competitionFixtures.set(fixture.competitionId, (competitionFixtures.get(fixture.competitionId) ?? 0) + 1);\n    const target = {
+    competitionFixtures.set(fixture.competitionId, (competitionFixtures.get(fixture.competitionId) ?? 0) + 1);
+    const target = {
       id: fixture.id, competitionId: fixture.competitionId,
       homeTeamId: fixture.homeTeamId, awayTeamId: fixture.awayTeamId,
       kickoffAt: fixture.kickoffAt
@@ -344,6 +345,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     calibrationHoldoutByMarket,
     v2SelectionHoldout,
     v2OneXTwoHoldout,
-    v2OneXTwo: { predictions: n, accuracy: acc, multiclassBrier: x2, logLoss: ll },\n    byCompetition
+    v2OneXTwo: { predictions: n, accuracy: acc, multiclassBrier: x2, logLoss: ll },
+    byCompetition
   };
 }
