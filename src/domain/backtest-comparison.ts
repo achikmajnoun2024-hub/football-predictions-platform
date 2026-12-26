@@ -160,7 +160,9 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     { key: "halfLife120", options: { halfLifeDays: 120 } },
     { key: "halfLife365", options: { halfLifeDays: 365 } },
     { key: "eloNeutral", options: { eloGoalScale: 0 } },
-    { key: "shrinkage3", options: { priorMatches: 3 } }
+    { key: "shrinkage3", options: { priorMatches: 3 } },
+    { key: "rhoNeutral", options: { rho: 0 } },
+    { key: "rhoStrong", options: { rho: -0.12 } }
   ] as const;
   const v2SelectionSamples = new Map<string, BinarySample[]>();
 
