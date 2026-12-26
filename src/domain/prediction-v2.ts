@@ -3,11 +3,11 @@
  *
  * Isolated research model: this module is intentionally NOT wired into the
  * live site or scheduled prediction pipeline. It uses only completed results
- * strictly before each fixture kickoff. No odds, lineups, xG or future data.
+ * strictly before each fixture kickoff. Optional historical xG is blended only when enabled; no target or future data.
  */
 import type { HistoricalResult, UpcomingFixture } from "./poisson";
 
-export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2.2-vector-calibrated";
+export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2.3-xg-research";
 
 export type MarketV2 =
   | "1X2" | "DOUBLE_CHANCE" | "DRAW_NO_BET"
@@ -44,6 +44,7 @@ export interface EngineV2Result {
     eloDifference: number;
     lowScoreCorrection: number;
     sharedGoalRate: number;
+    xgCoverage: number;
   };
   issuedAt: string;
   warnings: string[];
@@ -63,6 +64,8 @@ export interface EngineV2Options {
   sharedGoalRate?: number;
   /** Estimate the shared-goal component from pre-kickoff league score covariance. */
   estimateSharedGoalRate?: boolean;
+  /** Blend historical xG-derived strengths with goal-derived strengths (0–1). */
+  xgBlend?: number;
 }
 
 const DEFAULTS: Required<EngineV2Options> = {
@@ -76,7 +79,8 @@ const DEFAULTS: Required<EngineV2Options> = {
   priorMatches: 5,
   rho: -0.06,
   sharedGoalRate: 0,
-  estimateSharedGoalRate: false
+  estimateSharedGoalRate: false,
+  xgBlend: 0
 };
 
 type WeightedTeam = {
@@ -84,6 +88,9 @@ type WeightedTeam = {
   homeFor: number; homeAgainst: number;
   awayFor: number; awayAgainst: number;
   homeW: number; awayW: number;
+  homeXgFor: number; homeXgAgainst: number;
+  awayXgFor: number; awayXgAgainst: number;
+  homeXgW: number; awayXgW: number;
 };
 
 const valid = (m: HistoricalResult): boolean =>
@@ -311,10 +318,13 @@ export function predictMatchV2(
   if (history.length < cfg.minCompetitionMatches) return null;
 
   let homeGoals = 0, awayGoals = 0, homeAwayProduct = 0, totalWeight = 0;
+  let homeXgTotal = 0, awayXgTotal = 0, xgWeight = 0;
   const teams = new Map<string, WeightedTeam>();
   const blank = (): WeightedTeam => ({
     homeN: 0, awayN: 0, homeFor: 0, homeAgainst: 0,
-    awayFor: 0, awayAgainst: 0, homeW: 0, awayW: 0
+    awayFor: 0, awayAgainst: 0, homeW: 0, awayW: 0,
+    homeXgFor: 0, homeXgAgainst: 0, awayXgFor: 0, awayXgAgainst: 0,
+    homeXgW: 0, awayXgW: 0
   });
   for (const m of history) {
     const w = decay(Date.parse(m.kickoffAt), target, cfg.halfLifeDays);
@@ -322,9 +332,15 @@ export function predictMatchV2(
     homeGoals += hs * w; awayGoals += as * w; homeAwayProduct += hs * as * w; totalWeight += w;
     const h = teams.get(m.homeTeamId) ?? blank();
     h.homeN++; h.homeW += w; h.homeFor += hs * w; h.homeAgainst += as * w;
-    teams.set(m.homeTeamId, h);
     const a = teams.get(m.awayTeamId) ?? blank();
     a.awayN++; a.awayW += w; a.awayFor += as * w; a.awayAgainst += hs * w;
+    if (Number.isFinite(m.xgHome) && m.xgHome! >= 0 && Number.isFinite(m.xgAway) && m.xgAway! >= 0) {
+      const xgh = m.xgHome!, xga = m.xgAway!;
+      homeXgTotal += xgh * w; awayXgTotal += xga * w; xgWeight += w;
+      h.homeXgW += w; h.homeXgFor += xgh * w; h.homeXgAgainst += xga * w;
+      a.awayXgW += w; a.awayXgFor += xga * w; a.awayXgAgainst += xgh * w;
+    }
+    teams.set(m.homeTeamId, h);
     teams.set(m.awayTeamId, a);
   }
   const home = teams.get(fixture.homeTeamId), away = teams.get(fixture.awayTeamId);
@@ -335,10 +351,26 @@ export function predictMatchV2(
   const leagueHome = Math.max(0.25, homeGoals / Math.max(totalWeight, 0.001));
   const leagueAway = Math.max(0.25, awayGoals / Math.max(totalWeight, 0.001));
   const prior = Math.max(0.5, cfg.priorMatches);
-  const homeAttack = (home.homeFor + leagueHome * prior) / (home.homeW + prior) / leagueHome;
-  const awayDefence = (away.awayAgainst + leagueHome * prior) / (away.awayW + prior) / leagueHome;
-  const awayAttack = (away.awayFor + leagueAway * prior) / (away.awayW + prior) / leagueAway;
-  const homeDefence = (home.homeAgainst + leagueAway * prior) / (home.homeW + prior) / leagueAway;
+  let homeAttack = (home.homeFor + leagueHome * prior) / (home.homeW + prior) / leagueHome;
+  let awayDefence = (away.awayAgainst + leagueHome * prior) / (away.awayW + prior) / leagueHome;
+  let awayAttack = (away.awayFor + leagueAway * prior) / (away.awayW + prior) / leagueAway;
+  let homeDefence = (home.homeAgainst + leagueAway * prior) / (home.homeW + prior) / leagueAway;
+  const xgCoverage = xgWeight / Math.max(totalWeight, 0.001);
+  if (cfg.xgBlend > 0 && xgWeight > 0) {
+    const leagueHomeXg = Math.max(0.25, homeXgTotal / xgWeight);
+    const leagueAwayXg = Math.max(0.25, awayXgTotal / xgWeight);
+    const homeAttackXg = (home.homeXgFor + leagueHomeXg * prior) / (home.homeXgW + prior) / leagueHomeXg;
+    const awayDefenceXg = (away.awayXgAgainst + leagueHomeXg * prior) / (away.awayXgW + prior) / leagueHomeXg;
+    const awayAttackXg = (away.awayXgFor + leagueAwayXg * prior) / (away.awayXgW + prior) / leagueAwayXg;
+    const homeDefenceXg = (home.homeXgAgainst + leagueAwayXg * prior) / (home.homeXgW + prior) / leagueAwayXg;
+    const blend = (weight: number) => clamp(cfg.xgBlend * weight / (weight + prior), 0, 0.85);
+    const bHomeAttack = blend(home.homeXgW), bAwayDefence = blend(away.awayXgW);
+    const bAwayAttack = blend(away.awayXgW), bHomeDefence = blend(home.homeXgW);
+    homeAttack = homeAttack * (1 - bHomeAttack) + homeAttackXg * bHomeAttack;
+    awayDefence = awayDefence * (1 - bAwayDefence) + awayDefenceXg * bAwayDefence;
+    awayAttack = awayAttack * (1 - bAwayAttack) + awayAttackXg * bAwayAttack;
+    homeDefence = homeDefence * (1 - bHomeDefence) + homeDefenceXg * bHomeDefence;
+  }
 
   let expectedHome = leagueHome * homeAttack * awayDefence;
   let expectedAway = leagueAway * awayAttack * homeDefence;
@@ -378,12 +410,13 @@ export function predictMatchV2(
   }))).sort((a, b) => b.probability - a.probability).slice(0, 5);
 
   const warnings: string[] = [
-    "Research-only v2.1 model; not connected to the live website.",
-    "No odds, lineups, injuries, xG or first/second-half score data are used.",
+    "Research-only v2.3 model; not connected to the live website.",
+    "No odds, lineups or injury reports are used. Historical xG is optional and only blended when enabled.",
     "Chronological Platt calibration is provided for totals, BTTS and clean-sheet markets. 1X2 includes a separate global vector-scaled alternative; raw probabilities remain available and primary."
   ];
   if (history.length < 150) warnings.push("Competition history sample is limited.");
   if (homeN < 10 || awayN < 10) warnings.push("One or both teams have limited match history.");
+  if (cfg.xgBlend > 0 && xgWeight === 0) warnings.push("No historical xG is available in the pre-kickoff sample; goal-only strengths were used.");
 
   return {
     matchId: fixture.id,
@@ -403,7 +436,8 @@ export function predictMatchV2(
       leagueAwayGoals: Number(leagueAway.toFixed(3)),
       eloDifference: Math.round(eloDifference),
       lowScoreCorrection: rho,
-      sharedGoalRate: Number(sharedGoalRate.toFixed(4))
+      sharedGoalRate: Number(sharedGoalRate.toFixed(4)),
+      xgCoverage: Number(xgCoverage.toFixed(4))
     },
     issuedAt,
     warnings

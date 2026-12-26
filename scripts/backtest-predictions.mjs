@@ -69,10 +69,11 @@ console.log("Prediction-engine smoke tests passed: probability invariants, bivar
 
 let rows;
 const inputIndex = process.argv.indexOf("--input");
+let inputPaths = [];
 if (inputIndex >= 0) {
-  const inputPath = process.argv[inputIndex + 1];
-  if (!inputPath) throw new Error("Usage: npm run backtest -- --input path/to/matches.json");
-  rows = JSON.parse(await readFile(resolve(root, inputPath), "utf8"));
+  inputPaths = process.argv.slice(inputIndex + 1).filter(value => !value.startsWith("--"));
+  if (!inputPaths.length) throw new Error("Usage: npm run backtest -- --input path/to/one.json path/to/two.json");
+  rows = (await Promise.all(inputPaths.map(path => readFile(resolve(root, path), "utf8").then(JSON.parse)))).flat();
 } else if (process.argv.includes("--smoke")) {
   rows = [];
   const teams = Array.from({ length: 12 }, (_, i) => "team-" + i);
@@ -153,4 +154,4 @@ if (!Array.isArray(rows) || rows.some(x => !x || typeof x.id !== "string" || typ
   throw new Error("Input must be a JSON array of HistoricalResult rows.");
 }
 const result = runPredictionComparison(rows);
-console.log(JSON.stringify({ input: inputIndex >= 0 ? process.argv[inputIndex + 1] : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "combined-legacy-openfootball-and-footballcharts-92-league-fixtures", result }, null, 2));
+console.log(JSON.stringify({ input: inputIndex >= 0 ? inputPaths.join(",") : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "combined-legacy-openfootball-and-footballcharts-92-league-fixtures", result }, null, 2));
