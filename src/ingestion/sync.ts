@@ -309,6 +309,8 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   saved: number;
   sportApiMatchedFixtures: number;
   sportApiUnmatchedFixtures: number;
+  teamLogoChecked: number;
+  teamLogoFound: number;
   snapshotsInserted: number;
   snapshotsUnchanged: number;
 }> {
