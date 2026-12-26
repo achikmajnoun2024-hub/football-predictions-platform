@@ -26,6 +26,7 @@ export interface PredictionComparisonResult {
   commonByMarket: Array<{ market: PredictionMarket; v1: Metrics | null; v2: Metrics | null }>;
   calibrationHoldoutByMarket: Array<{ market: PredictionMarket; trainingSamples: number; holdoutSamples: number; v1Raw: Metrics | null; v2Raw: Metrics | null; v2PlattCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
   v2SelectionHoldout: Array<{ market: PredictionMarket; selection: string; trainingSamples: number; holdoutSamples: number; raw: Metrics | null; calibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
+  v2OneXTwoHoldout: { trainingSamples: number; holdoutSamples: number; temperature: number | null; raw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; calibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null };
   v2OneXTwo: { predictions: number; accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
 }
 
@@ -68,6 +69,26 @@ function metrics(samples: BinarySample[]): Metrics | null {
   return { predictions: n, wins, accuracy, brierScore, logLoss, meanProbability, calibrationGap: meanProbability - accuracy };
 }
 
+function temperatureScale(p: [number, number, number], temperature: number): [number, number, number] {
+  const logits = p.map(value => Math.log(Math.max(1e-12, value)) / temperature);
+  const max = Math.max(...logits);
+  const exps = logits.map(value => Math.exp(value - max));
+  const total = exps.reduce((sum, value) => sum + value, 0);
+  return [exps[0] / total, exps[1] / total, exps[2] / total];
+}
+
+function multiclassMetrics(samples: Array<{ p: [number, number, number]; actual: number }>, temperature = 1) {
+  if (!samples.length) return { accuracy: null, multiclassBrier: null, logLoss: null };
+  let correct = 0, brier = 0, loss = 0;
+  for (const sample of samples) {
+    const p = temperatureScale(sample.p, temperature);
+    if (p.indexOf(Math.max(...p)) === sample.actual) correct++;
+    brier += p.reduce((sum, value, index) => sum + (value - Number(index === sample.actual)) ** 2, 0);
+    loss -= Math.log(Math.max(1e-15, p[sample.actual]));
+  }
+  return { accuracy: correct / samples.length, multiclassBrier: brier / samples.length, logLoss: loss / samples.length };
+}
+
 function fitPlatt(samples: BinarySample[]): { intercept: number; slope: number } | null {
   if (samples.length < 100) return null;
   const xs = samples.map(s => { const p = Math.min(1 - 1e-6, Math.max(1e-6, s.probability)); return Math.log(p / (1 - p)); });
@@ -105,7 +126,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const v2Samples: BinarySample[] = [];
   const commonV1: BinarySample[] = [];
   const commonV2: BinarySample[] = [];
-  const oneXTwo: Array<{ p: [number,number,number]; actual: number }> = [];
+  const oneXTwo: Array<{ p: [number,number,number]; actual: number; kickoffAt: string }> = [];
   const v2SelectionSamples = new Map<string, BinarySample[]>();
 
   for (const fixture of finished) {
@@ -138,7 +159,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       }
       const probs: [number,number,number] = [v2.homeWin, v2.draw, v2.awayWin];
       const actual = fixture.homeScore! > fixture.awayScore! ? 0 : fixture.homeScore === fixture.awayScore ? 1 : 2;
-      oneXTwo.push({ p: probs, actual });
+      oneXTwo.push({ p: probs, actual, kickoffAt: fixture.kickoffAt });
       const candidates = v2.predictions.filter(p =>
         V1_MARKETS.has(p.market as PredictionMarket) &&
         (p.market !== "OVER_UNDER" || V1_LINES.has(p.selection)) &&
@@ -176,6 +197,24 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const acc = n ? oneXTwo.filter(x => x.p.indexOf(Math.max(...x.p)) === x.actual).length / n : null;
   const first = finished[0]?.kickoffAt ?? null;
   const last = finished[finished.length - 1]?.kickoffAt ?? null;
+  const oneXTwoSplit = Math.floor(oneXTwo.length * 0.7);
+  const oneXTwoTraining = oneXTwo.slice(0, oneXTwoSplit);
+  const oneXTwoHoldout = oneXTwo.slice(oneXTwoSplit);
+  let bestTemperature: number | null = null, bestTemperatureLoss = Number.POSITIVE_INFINITY;
+  for (let temperature = 0.5; temperature <= 2.5001; temperature += 0.02) {
+    const score = multiclassMetrics(oneXTwoTraining, temperature);
+    if (score.logLoss !== null && score.logLoss < bestTemperatureLoss) {
+      bestTemperatureLoss = score.logLoss;
+      bestTemperature = Number(temperature.toFixed(2));
+    }
+  }
+  const v2OneXTwoHoldout = {
+    trainingSamples: oneXTwoTraining.length,
+    holdoutSamples: oneXTwoHoldout.length,
+    temperature: bestTemperature,
+    raw: multiclassMetrics(oneXTwoHoldout),
+    calibrated: bestTemperature === null ? null : multiclassMetrics(oneXTwoHoldout, bestTemperature)
+  };
   const v2SelectionHoldout = [...v2SelectionSamples.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, samples]) => {
     const split = Math.floor(samples.length * 0.7);
     const training = samples.slice(0, split), holdout = samples.slice(split);
@@ -216,6 +255,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     })),
     calibrationHoldoutByMarket,
     v2SelectionHoldout,
+    v2OneXTwoHoldout,
     v2OneXTwo: { predictions: n, accuracy: acc, multiclassBrier: x2, logLoss: ll }
   };
 }
