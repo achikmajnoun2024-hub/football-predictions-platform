@@ -265,18 +265,36 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     }];
   })).values()];
 
-  const teams = [...new Map(allFixtures.flatMap((fixture) => [
-    [`${fixture.provider}:${fixture.homeTeamId}`, {
-      id: `${fixture.provider}:${fixture.homeTeamId}`,
-      name: fixture.homeTeamName,
-      crest_url: fixture.homeTeamCrest ?? null
-    }],
-    [`${fixture.provider}:${fixture.awayTeamId}`, {
-      id: `${fixture.provider}:${fixture.awayTeamId}`,
-      name: fixture.awayTeamName,
-      crest_url: fixture.awayTeamCrest ?? null
-    }]
-  ])).values()].map((team) => ({ ...team, country: null }));
+  // Preserve a known team crest when another fixture from the same provider
+  // omits it. A later null value must never erase a previously available logo.
+  const teamMap = new Map<string, {
+    id: string;
+    name: string;
+    crest_url: string | null;
+  }>();
+  for (const fixture of allFixtures) {
+    const sourceTeams = [
+      {
+        id: `${fixture.provider}:${fixture.homeTeamId}`,
+        name: fixture.homeTeamName,
+        crest: fixture.homeTeamCrest
+      },
+      {
+        id: `${fixture.provider}:${fixture.awayTeamId}`,
+        name: fixture.awayTeamName,
+        crest: fixture.awayTeamCrest
+      }
+    ];
+    for (const sourceTeam of sourceTeams) {
+      const existing = teamMap.get(sourceTeam.id);
+      teamMap.set(sourceTeam.id, {
+        id: sourceTeam.id,
+        name: sourceTeam.name || existing?.name || sourceTeam.id,
+        crest_url: sourceTeam.crest || existing?.crest_url || null
+      });
+    }
+  }
+  const teams = [...teamMap.values()].map((team) => ({ ...team, country: null }));
 
   const matches = allFixtures.map((fixture) => ({
     id: `${fixture.provider}:${fixture.providerMatchId}`,
