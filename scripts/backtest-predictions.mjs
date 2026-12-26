@@ -61,6 +61,21 @@ const afterIssueHistory = smokeHistory.concat([
 ]);
 const afterIssue = predictMatchV2(smokeFixture, afterIssueHistory, earlyIssue);
 assert(JSON.stringify(beforeIssue) === JSON.stringify(afterIssue), "results after prediction issue time must not leak into predictions");
+const smokeXgHistory = smokeHistory.map(match => ({
+  ...match,
+  xgHome: Math.max(0, match.homeScore * 0.85 + 0.2),
+  xgAway: Math.max(0, match.awayScore * 0.85 + 0.1)
+}));
+const smokeXg = predictMatchV2(smokeFixture, smokeXgHistory, issuedAt);
+assert(smokeXg && smokeXg.diagnostics.xgCoverage > 0.9, "historical xG should be detected and blended when available");
+const sameDayXgLeak = {
+  id: "same-day-xg-leak", competitionId: "smoke-competition",
+  homeTeamId: smokeTeams[2], awayTeamId: smokeTeams[3],
+  kickoffAt: "2025-07-01T06:00:00.000Z", status: "finished",
+  homeScore: 10, awayScore: 0, xgHome: 10, xgAway: 0
+};
+const smokeXgNoLeak = predictMatchV2(smokeFixture, smokeXgHistory.concat(sameDayXgLeak), issuedAt);
+assert(JSON.stringify(smokeXg) === JSON.stringify(smokeXgNoLeak), "same-day xG and score data must not leak into predictions");
 const smokeBivariate = predictMatchV2(smokeFixture, smokeHistory, issuedAt, { sharedGoalRate: 0.1, rho: 0 });
 assert(smokeBivariate, "bivariate Poisson fixture should produce a prediction");
 assert(Math.abs(smokeBivariate.homeWin + smokeBivariate.draw + smokeBivariate.awayWin - 1) < 2e-6, "bivariate 1X2 probabilities must sum to one");

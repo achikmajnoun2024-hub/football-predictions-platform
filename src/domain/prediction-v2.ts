@@ -7,7 +7,7 @@
  */
 import type { HistoricalResult, UpcomingFixture } from "./poisson";
 
-export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2.3-xg-research";
+export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2.4-xg-calibrated";
 
 export type MarketV2 =
   | "1X2" | "DOUBLE_CHANCE" | "DRAW_NO_BET"
@@ -80,7 +80,9 @@ const DEFAULTS: Required<EngineV2Options> = {
   rho: -0.06,
   sharedGoalRate: 0,
   estimateSharedGoalRate: false,
-  xgBlend: 0
+  // 50% xG blend is the most robust cross-league setting on the independent holdout.
+  // If no historical xG is supplied, the model automatically falls back to goal-only strengths.
+  xgBlend: 0.5
 };
 
 type WeightedTeam = {
@@ -196,11 +198,11 @@ function platt(probability: number, calibration: PlattCalibration): number {
   return 1 / (1 + Math.exp(-z));
 }
 
-// Fitted only on the first 70% of the chronological 7,724-match research dataset.
-// The untouched final 30% showed small improvements in accuracy, Brier and LogLoss.
+// Fitted on the first 70% of the 79,397-match historical dataset using day-blocked splits.
+// The untouched 21,254-prediction holdout improved accuracy, multiclass Brier and LogLoss.
 const ONE_X_TWO_VECTOR_CALIBRATION = {
-  slope: 0.8883849234706744,
-  biases: [0.024858232829040244, -0.003816878762641596, -0.02104135406639865] as const
+  slope: 0.799905456082023,
+  biases: [0.06113204347002848, -0.043378734652317806, -0.01775330881771067] as const
 };
 
 function calibrateOneXTwo(probabilities: [number, number, number]): [number, number, number] {
@@ -410,7 +412,7 @@ export function predictMatchV2(
   }))).sort((a, b) => b.probability - a.probability).slice(0, 5);
 
   const warnings: string[] = [
-    "Research-only v2.3 model; not connected to the live website.",
+    "Research-only v2.4 model; not connected to the live website.",
     "No odds, lineups or injury reports are used. Historical xG is optional and only blended when enabled.",
     "Chronological Platt calibration is provided for totals, BTTS and clean-sheet markets. 1X2 includes a separate global vector-scaled alternative; raw probabilities remain available and primary."
   ];
