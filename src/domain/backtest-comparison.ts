@@ -486,7 +486,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     };
   });
   const calibrationHoldoutByMarket = [...new Set(commonV1.map(x => x.market))].sort().map(market => {
-    const paired = commonV1.map((v1, index) => ({ v1, v2: commonV2[index] })).filter(pair => pair.v1.market === market && pair.v2.market === market);
+    const paired = commonV1.map((v1, index) => ({ v1, v2: commonV2[index], kickoffAt: v1.kickoffAt })).filter(pair => pair.v1.market === market && pair.v2.market === market);
     const [training, holdout] = splitChronologicallyByDay(paired, 0.7);
     const calibration = fitPlatt(training.map(pair => pair.v2));
     return {
