@@ -20,6 +20,8 @@ Example holdout changes:
 - Over 2.5: Brier 0.24728 → 0.24429; LogLoss 0.68802 → 0.68155.
 - Home clean sheet: Brier 0.18210 → 0.18093; LogLoss 0.54517 → 0.54338.
 
+A regularized multiclass vector-scaling diagnostic is also included for 1X2. It learns one shared log-probability slope and class-specific biases using only the chronological training partition, then reports Brier score and log loss on the untouched later partition. This is a calibration experiment, not an accuracy guarantee; it remains outside the prediction engine until it improves holdout metrics consistently.
+
 1X2 temperature scaling was evaluated separately; it slightly improved LogLoss but worsened multiclass Brier, so it was not enabled. 1X2, double chance, draw-no-bet and correct-score probabilities remain raw pending a better validated method.
 
 ## Per-competition validation diagnostics
