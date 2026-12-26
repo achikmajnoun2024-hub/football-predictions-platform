@@ -26,7 +26,7 @@ export interface PredictionComparisonResult {
   commonByMarket: Array<{ market: PredictionMarket; v1: Metrics | null; v2: Metrics | null }>;
   calibrationHoldoutByMarket: Array<{ market: PredictionMarket; trainingSamples: number; holdoutSamples: number; v1Raw: Metrics | null; v2Raw: Metrics | null; v2PlattCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
   v2SelectionHoldout: Array<{ market: PredictionMarket; selection: string; trainingSamples: number; holdoutSamples: number; raw: Metrics | null; calibrated: Metrics | null; engineCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
-  v2OneXTwoHoldout: { trainingSamples: number; holdoutSamples: number; temperature: number | null; raw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; calibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null };
+  v2OneXTwoHoldout: { trainingSamples: number; holdoutSamples: number; temperature: number | null; raw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; calibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null; vectorCalibration: { slope: number; biases: [number, number, number] } | null; vectorScaled: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null };
   v2OneXTwo: { predictions: number; accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
   parameterSensitivity: Array<{ competitionId: string; variant: string; trainingSamples: number; holdoutSamples: number; training: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; holdout: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; homeGoalsMae: number | null; awayGoalsMae: number | null }>;
   byCompetition: Array<{
@@ -42,6 +42,8 @@ export interface PredictionComparisonResult {
       temperature: number | null;
       holdoutRaw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
       holdoutCalibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null;
+      vectorCalibration: { slope: number; biases: [number, number, number] } | null;
+      holdoutVectorScaled: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null;
     };
     goals: {
       predictions: number;
@@ -94,6 +96,57 @@ function metrics(samples: BinarySample[]): Metrics | null {
   return { predictions: n, wins, accuracy, brierScore, logLoss, meanProbability, calibrationGap: meanProbability - accuracy };
 }
 
+type VectorCalibration = { slope: number; biases: [number, number, number] };
+
+function vectorScale(p: [number, number, number], calibration: VectorCalibration): [number, number, number] {
+  const logits = p.map((value, index) => calibration.slope * Math.log(Math.max(1e-12, value)) + calibration.biases[index]);
+  const max = Math.max(...logits);
+  const exps = logits.map(value => Math.exp(value - max));
+  const total = exps.reduce((sum, value) => sum + value, 0);
+  return [exps[0] / total, exps[1] / total, exps[2] / total];
+}
+
+/** Fit a regularized multiclass vector scaler on training rows only. */
+function fitVectorCalibration(samples: Array<{ p: [number, number, number]; actual: number }>): VectorCalibration | null {
+  if (samples.length < 150) return null;
+  let slope = 1;
+  const biases: [number, number, number] = [0, 0, 0];
+  let mSlope = 0, vSlope = 0;
+  const mBias: [number, number, number] = [0, 0, 0];
+  const vBias: [number, number, number] = [0, 0, 0];
+  const beta1 = 0.9, beta2 = 0.999, rate = 0.025;
+  for (let iteration = 1; iteration <= 1200; iteration++) {
+    let gSlope = 0;
+    const gBias: [number, number, number] = [0, 0, 0];
+    for (const sample of samples) {
+      const logs = sample.p.map(value => Math.log(Math.max(1e-12, value))) as [number, number, number];
+      const q = vectorScale(sample.p, { slope, biases });
+      for (let k = 0; k < 3; k++) {
+        const error = q[k] - Number(sample.actual === k);
+        gBias[k] += error;
+        gSlope += error * logs[k];
+      }
+    }
+    gSlope = gSlope / samples.length + 0.01 * (slope - 1);
+    for (let k = 0; k < 3; k++) gBias[k] = gBias[k] / samples.length + 0.02 * biases[k];
+    mSlope = beta1 * mSlope + (1 - beta1) * gSlope;
+    vSlope = beta2 * vSlope + (1 - beta2) * gSlope * gSlope;
+    const ms = mSlope / (1 - Math.pow(beta1, iteration));
+    const vs = vSlope / (1 - Math.pow(beta2, iteration));
+    slope = Math.max(0.25, Math.min(2.5, slope - rate * ms / (Math.sqrt(vs) + 1e-8)));
+    for (let k = 0; k < 3; k++) {
+      mBias[k] = beta1 * mBias[k] + (1 - beta1) * gBias[k];
+      vBias[k] = beta2 * vBias[k] + (1 - beta2) * gBias[k] * gBias[k];
+      const mb = mBias[k] / (1 - Math.pow(beta1, iteration));
+      const vb = vBias[k] / (1 - Math.pow(beta2, iteration));
+      biases[k] = Math.max(-1, Math.min(1, biases[k] - rate * mb / (Math.sqrt(vb) + 1e-8)));
+    }
+    const center = (biases[0] + biases[1] + biases[2]) / 3;
+    for (let k = 0; k < 3; k++) biases[k] -= center;
+  }
+  return { slope, biases };
+}
+
 function temperatureScale(p: [number, number, number], temperature: number): [number, number, number] {
   const logits = p.map(value => Math.log(Math.max(1e-12, value)) / temperature);
   const max = Math.max(...logits);
@@ -102,11 +155,11 @@ function temperatureScale(p: [number, number, number], temperature: number): [nu
   return [exps[0] / total, exps[1] / total, exps[2] / total];
 }
 
-function multiclassMetrics(samples: Array<{ p: [number, number, number]; actual: number }>, temperature = 1) {
+function multiclassMetrics(samples: Array<{ p: [number, number, number]; actual: number }>, temperature = 1, vectorCalibration?: VectorCalibration) {
   if (!samples.length) return { accuracy: null, multiclassBrier: null, logLoss: null };
   let correct = 0, brier = 0, loss = 0;
   for (const sample of samples) {
-    const p = temperatureScale(sample.p, temperature);
+    const p = vectorCalibration ? vectorScale(sample.p, vectorCalibration) : temperatureScale(sample.p, temperature);
     if (p.indexOf(Math.max(...p)) === sample.actual) correct++;
     brier += p.reduce((sum, value, index) => sum + (value - Number(index === sample.actual)) ** 2, 0);
     loss -= Math.log(Math.max(1e-15, p[sample.actual]));
@@ -276,12 +329,15 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       bestTemperature = Number(temperature.toFixed(2));
     }
   }
+  const vectorCalibration = fitVectorCalibration(oneXTwoTraining);
   const v2OneXTwoHoldout = {
     trainingSamples: oneXTwoTraining.length,
     holdoutSamples: oneXTwoHoldout.length,
     temperature: bestTemperature,
     raw: multiclassMetrics(oneXTwoHoldout),
-    calibrated: bestTemperature === null ? null : multiclassMetrics(oneXTwoHoldout, bestTemperature)
+    calibrated: bestTemperature === null ? null : multiclassMetrics(oneXTwoHoldout, bestTemperature),
+    vectorCalibration,
+    vectorScaled: vectorCalibration ? multiclassMetrics(oneXTwoHoldout, 1, vectorCalibration) : null
   };
 
 
@@ -322,6 +378,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
         }
       }
     }
+    const competitionVectorCalibration = fitVectorCalibration(training);
     const goalRows = goalSamples.get(competitionId) ?? [];
     const goalSplit = Math.floor(goalRows.length * 0.7);
     const goalHoldout = goalRows.slice(goalSplit);
@@ -343,7 +400,9 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
         holdoutSamples: holdout.length,
         temperature,
         holdoutRaw: multiclassMetrics(holdout),
-        holdoutCalibrated: temperature === null ? null : multiclassMetrics(holdout, temperature)
+        holdoutCalibrated: temperature === null ? null : multiclassMetrics(holdout, temperature),
+        vectorCalibration: competitionVectorCalibration,
+        holdoutVectorScaled: competitionVectorCalibration ? multiclassMetrics(holdout, 1, competitionVectorCalibration) : null
       },
       goals: {
         predictions: goalHoldout.length,
