@@ -228,6 +228,12 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     { key: "bivariateAuto", options: { estimateSharedGoalRate: true, rho: 0 } }
   ] as const;
   const v2SelectionSamples = new Map<string, BinarySample[]>();
+  const diagnosticCompetitions = new Set([
+    "footballcharts:algir1", "footballcharts:premier", "footballcharts:cha",
+    "footballcharts:germany1", "footballcharts:germany2", "footballcharts:spain1", "footballcharts:spain2",
+    "footballcharts:france1", "footballcharts:france2", "footballcharts:italy1", "footballcharts:italy2",
+    "footballcharts:portugal2", "footballcharts:holland1", "footballcharts:turkey1", "footballcharts:saudi1"
+  ]);
 
   for (const fixture of finished) {
     competitionFixtures.set(fixture.competitionId, (competitionFixtures.get(fixture.competitionId) ?? 0) + 1);
@@ -263,6 +269,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       const probs: [number,number,number] = [v2.homeWin, v2.draw, v2.awayWin];
       const actual = fixture.homeScore! > fixture.awayScore! ? 0 : fixture.homeScore === fixture.awayScore ? 1 : 2;
       for (const variant of parameterVariants) {
+        if (variant.key !== "baseline" && !diagnosticCompetitions.has(fixture.competitionId)) continue;
         const model = variant.key === "baseline" ? v2 : predictMatchV2(target, competitionHistory, undefined, variant.options);
         if (!model) continue;
         const byVariant = parameterSamples.get(fixture.competitionId) ?? new Map();
@@ -348,7 +355,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   };
 
 
-  const parameterSensitivity = [...competitionFixtures.keys()].sort().flatMap(competitionId => {
+  const parameterSensitivity = [...diagnosticCompetitions].filter(competitionId => competitionFixtures.has(competitionId)).sort().flatMap(competitionId => {
     const byVariant = parameterSamples.get(competitionId) ?? new Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number }>>();
     return parameterVariants.map(variant => {
       const rows = byVariant.get(variant.key) ?? [];

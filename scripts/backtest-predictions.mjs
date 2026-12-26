@@ -102,12 +102,29 @@ if (inputIndex >= 0) {
     readFile(resolve(root, path), "utf8").then(JSON.parse)
   ))).flat();
   // Avoid duplicating the legacy Premier League competition; retain its Championship history.
-  const footballCharts = JSON.parse(await readFile(resolve(root, "data/backtest/footballcharts-secondary-and-regional.json"), "utf8"));
-  // Add CC BY 4.0 second tiers, regional leagues and Algeria; these use distinct competition IDs.
-  rows = legacy.filter(match => match.competitionId !== "football-data:2016").concat(additional, footballCharts);
+  const footballChartsFiles = [
+    "data/backtest/footballcharts-secondary-and-regional.json",
+    "data/backtest/footballcharts-global-02.json",
+    "data/backtest/footballcharts-global-03.json",
+    "data/backtest/footballcharts-global-04.json",
+    "data/backtest/footballcharts-global-05.json",
+    "data/backtest/footballcharts-global-06.json",
+    "data/backtest/footballcharts-global-07.json",
+    "data/backtest/footballcharts-global-08.json"
+  ];
+  const footballCharts = (await Promise.all(footballChartsFiles.map(path => readFile(resolve(root, path), "utf8").then(JSON.parse)))).flat();
+  // Date-only historical records are placed at day-end to prevent same-day result leakage.
+  const normalizeDateOnly = match => match.kickoffAt.endsWith("T12:00:00.000Z")
+    ? { ...match, kickoffAt: match.kickoffAt.slice(0, 10) + "T23:59:59.999Z" }
+    : match;
+  const combined = legacy.filter(match => match.competitionId !== "football-data:2016").concat(additional, footballCharts).map(normalizeDateOnly);
+  const fixtureKey = match => [match.kickoffAt.slice(0, 10), match.homeTeamId.split(":").at(-1), match.awayTeamId.split(":").at(-1)].join("|");
+  const deduplicated = new Map();
+  for (const match of combined) if (!deduplicated.has(fixtureKey(match))) deduplicated.set(fixtureKey(match), match);
+  rows = [...deduplicated.values()].sort((a, b) => a.kickoffAt.localeCompare(b.kickoffAt));
 }
 if (!Array.isArray(rows) || rows.some(x => !x || typeof x.id !== "string" || typeof x.competitionId !== "string")) {
   throw new Error("Input must be a JSON array of HistoricalResult rows.");
 }
 const result = runPredictionComparison(rows);
-console.log(JSON.stringify({ input: inputIndex >= 0 ? process.argv[inputIndex + 1] : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "combined-legacy-openfootball-and-footballcharts-18-competition-fixtures", result }, null, 2));
+console.log(JSON.stringify({ input: inputIndex >= 0 ? process.argv[inputIndex + 1] : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "combined-legacy-openfootball-and-footballcharts-92-league-fixtures", result }, null, 2));
