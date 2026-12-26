@@ -78,6 +78,21 @@ h1{font-size:clamp(27px,5vw,43px);line-height:1.35;margin:10px 0 5px;font-weight
 
 footer{border-top:1px solid #ffffff12;padding:18px 22px;text-align:center;color:#718096;font-size:10px}
 @media(max-width:700px){main{padding:20px 13px 45px}.top-inner{padding:0 14px}.connection{left:14px}.hero{padding:22px 19px;border-radius:20px}.hero:after{font-size:80px;left:13px}.grid{gap:10px}.grid>.match{flex-basis:min(84vw,330px)}.heading{align-items:flex-start;flex-direction:column}.date{align-self:flex-start}.match{padding:14px 15px}.crest{width:49px;height:49px}.teams{padding:14px 0 13px}.team-name{font-size:11px}.pick-name{font-size:14px}}
+
+/* Enforce true centered alignment on desktop and mobile */
+body,main,.hero,.hero h1,.hero p,.hero-foot,.heading,.heading>div,.day,.status-group,.day-head,.match,.meta,.teams,.team,.team-name,.center,.pick,.pick-info,.pick-caption,.pick-name,.pick-market,.confidence,.no-pick,.notice,footer{text-align:center}
+.heading{align-items:center!important;justify-content:center}
+.heading>div{width:100%}
+.date{align-self:center!important}
+.day-head{justify-content:center!important}
+.hero p{margin-left:auto!important;margin-right:auto!important}
+.hero-foot{justify-content:center!important}
+.meta{justify-content:center!important}
+.pick{justify-content:center!important}
+.pick-info{flex:1}
+.confidence{min-width:90px}
+.no-pick{justify-content:center!important}
+
 </style>
 </head>
 <body>
