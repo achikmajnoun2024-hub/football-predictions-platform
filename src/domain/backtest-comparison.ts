@@ -163,10 +163,10 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     { key: "shrinkage3", options: { priorMatches: 3 } },
     { key: "rhoNeutral", options: { rho: 0 } },
     { key: "rhoStrong", options: { rho: -0.12 } },
-    { key: "bivariate05", options: { sharedGoalRate: 0.05 } },
-    { key: "bivariate10", options: { sharedGoalRate: 0.10 } },
-    { key: "bivariate15", options: { sharedGoalRate: 0.15 } },
-    { key: "bivariateAuto", options: { estimateSharedGoalRate: true } }
+    { key: "bivariate05", options: { sharedGoalRate: 0.05, rho: 0 } },
+    { key: "bivariate10", options: { sharedGoalRate: 0.10, rho: 0 } },
+    { key: "bivariate15", options: { sharedGoalRate: 0.15, rho: 0 } },
+    { key: "bivariateAuto", options: { estimateSharedGoalRate: true, rho: 0 } }
   ] as const;
   const v2SelectionSamples = new Map<string, BinarySample[]>();
 
