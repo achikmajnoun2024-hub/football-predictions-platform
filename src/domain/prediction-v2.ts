@@ -94,7 +94,7 @@ const decay = (date: number, target: number, halfLife: number): number =>
   Math.pow(0.5, Math.max(0, target - date) / 86_400_000 / halfLife);
 
 function poisson(lambda: number, max: number): number[] {
-  const rate = Math.max(0.08, Math.min(5.5, lambda));
+  const rate = Math.max(0.0001, Math.min(5.5, lambda));
   const p = [Math.exp(-rate)];
   for (let i = 1; i <= max; i++) p.push(p[i - 1] * rate / i);
   const sum = p.reduce((a, b) => a + b, 0);
