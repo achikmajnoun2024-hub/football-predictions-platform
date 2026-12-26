@@ -28,6 +28,7 @@ export interface PredictionComparisonResult {
   v2SelectionHoldout: Array<{ market: PredictionMarket; selection: string; trainingSamples: number; holdoutSamples: number; raw: Metrics | null; calibrated: Metrics | null; engineCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
   v2OneXTwoHoldout: { trainingSamples: number; holdoutSamples: number; temperature: number | null; raw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; calibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null };
   v2OneXTwo: { predictions: number; accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
+  parameterSensitivity: Array<{ competitionId: string; variant: string; trainingSamples: number; holdoutSamples: number; training: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; holdout: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; homeGoalsMae: number | null; awayGoalsMae: number | null }>;
   byCompetition: Array<{
     competitionId: string;
     fixtures: number;
@@ -153,6 +154,14 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const oneXTwo: Array<{ p: [number,number,number]; actual: number; kickoffAt: string; competitionId: string }> = [];
   const goalSamples = new Map<string, Array<{ expectedHome: number; expectedAway: number; actualHome: number; actualAway: number; kickoffAt: string }>>();
   const competitionFixtures = new Map<string, number>();
+  const parameterSamples = new Map<string, Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number }>>>();
+  const parameterVariants = [
+    { key: "baseline", options: {} },
+    { key: "halfLife120", options: { halfLifeDays: 120 } },
+    { key: "halfLife365", options: { halfLifeDays: 365 } },
+    { key: "eloNeutral", options: { eloGoalScale: 0 } },
+    { key: "shrinkage3", options: { priorMatches: 3 } }
+  ] as const;
   const v2SelectionSamples = new Map<string, BinarySample[]>();
 
   for (const fixture of finished) {
@@ -187,6 +196,22 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       }
       const probs: [number,number,number] = [v2.homeWin, v2.draw, v2.awayWin];
       const actual = fixture.homeScore! > fixture.awayScore! ? 0 : fixture.homeScore === fixture.awayScore ? 1 : 2;
+      for (const variant of parameterVariants) {
+        const model = variant.key === "baseline" ? v2 : predictMatchV2(target, finished, undefined, variant.options);
+        if (!model) continue;
+        const byVariant = parameterSamples.get(fixture.competitionId) ?? new Map();
+        const rows = byVariant.get(variant.key) ?? [];
+        rows.push({
+          p: [model.homeWin, model.draw, model.awayWin],
+          actual,
+          expectedHome: model.expectedHomeGoals,
+          expectedAway: model.expectedAwayGoals,
+          actualHome: fixture.homeScore!,
+          actualAway: fixture.awayScore!
+        });
+        byVariant.set(variant.key, rows);
+        parameterSamples.set(fixture.competitionId, byVariant);
+      }
       oneXTwo.push({ p: probs, actual, kickoffAt: fixture.kickoffAt, competitionId: fixture.competitionId });
       const goals = goalSamples.get(fixture.competitionId) ?? [];
       goals.push({
@@ -253,6 +278,28 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     calibrated: bestTemperature === null ? null : multiclassMetrics(oneXTwoHoldout, bestTemperature)
   };
 
+
+  const parameterSensitivity = [...competitionFixtures.keys()].sort().flatMap(competitionId => {
+    const byVariant = parameterSamples.get(competitionId) ?? new Map();
+    return parameterVariants.map(variant => {
+      const rows = byVariant.get(variant.key) ?? [];
+      const split = Math.floor(rows.length * 0.7);
+      const training = rows.slice(0, split), holdout = rows.slice(split);
+      const toMulti = (items: typeof rows) => items.map(row => ({ p: row.p, actual: row.actual }));
+      const mae = (items: typeof rows, key: "expectedHome" | "expectedAway", actual: "actualHome" | "actualAway") =>
+        items.length ? items.reduce((sum, row) => sum + Math.abs(row[key] - row[actual]), 0) / items.length : null;
+      return {
+        competitionId,
+        variant: variant.key,
+        trainingSamples: training.length,
+        holdoutSamples: holdout.length,
+        training: multiclassMetrics(toMulti(training)),
+        holdout: multiclassMetrics(toMulti(holdout)),
+        homeGoalsMae: mae(holdout, "expectedHome", "actualHome"),
+        awayGoalsMae: mae(holdout, "expectedAway", "actualAway")
+      };
+    });
+  });
   const byCompetition = [...competitionFixtures.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([competitionId, fixtures]) => {
     const samples = oneXTwo.filter(sample => sample.competitionId === competitionId);
     const split = Math.floor(samples.length * 0.7);
@@ -346,6 +393,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     v2SelectionHoldout,
     v2OneXTwoHoldout,
     v2OneXTwo: { predictions: n, accuracy: acc, multiclassBrier: x2, logLoss: ll },
+    parameterSensitivity,
     byCompetition
   };
 }
