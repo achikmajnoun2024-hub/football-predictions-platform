@@ -71,8 +71,8 @@ function localDate(value: string): string {
 }
 
 function normalizeTeamName(value: string): string {
-  return value.normalize("NFD").replace(/\\p{M}/gu, "").toLowerCase()
-    .replace(/\\b(the|fc|cf|afc|sc|ac|club|football|futebol)\\b/g, "")
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/\b(the|fc|cf|afc|sc|ac|club|football|futebol)\b/g, "")
     .replace(/[^a-z0-9]/g, "");
 }
 
@@ -94,7 +94,7 @@ function canonicalTeamName(value: string): string {
 }
 
 function normalizeCountry(value?: string): string {
-  return (value ?? "").normalize("NFD").replace(/\\p{M}/gu, "")
+  return (value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
