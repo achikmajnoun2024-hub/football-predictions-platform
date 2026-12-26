@@ -238,6 +238,13 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     competitionRows.push(match);
     finishedByCompetition.set(match.competitionId, competitionRows);
   }
+  // Determine xG availability once per competition, not once per fixture.
+  // This avoids a quadratic scan on the goal-only 92-league archive.
+  const xgCompetitions = new Set(
+    [...finishedByCompetition.entries()]
+      .filter(([, history]) => history.some(match => Number.isFinite(match.xgHome) && Number.isFinite(match.xgAway)))
+      .map(([competitionId]) => competitionId)
+  );
   const v1Samples: BinarySample[] = [];
   const v2Samples: BinarySample[] = [];
   const commonV1: BinarySample[] = [];
@@ -303,7 +310,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       }
       const probs: [number,number,number] = [v2.homeWin, v2.draw, v2.awayWin];
       const actual = fixture.homeScore! > fixture.awayScore! ? 0 : fixture.homeScore === fixture.awayScore ? 1 : 2;
-      const hasXgHistory = competitionHistory.some(match => Number.isFinite(match.xgHome) && Number.isFinite(match.xgAway));
+      const hasXgHistory = xgCompetitions.has(fixture.competitionId);
       for (const variant of parameterVariants) {
         const isXgVariant = variant.key.startsWith("xgBlend");
         if (variant.key !== "baseline" &&
