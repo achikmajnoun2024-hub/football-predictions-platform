@@ -38,6 +38,8 @@ if (inputIndex >= 0) {
       awayScore: (i * 3 + a) % 3
     });
   }
+} else {
+  rows = JSON.parse(await readFile(resolve(root, "data/backtest/league-history.json"), "utf8"));
 }
 if (!Array.isArray(rows) || rows.some(x => !x || typeof x.id !== "string" || typeof x.competitionId !== "string")) {
   throw new Error("Input must be a JSON array of HistoricalResult rows.");
