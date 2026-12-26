@@ -1,0 +1,267 @@
+/**
+ * AI BET PLATFORM prediction engine v2.
+ *
+ * Isolated research model: this module is intentionally NOT wired into the
+ * live site or scheduled prediction pipeline. It uses only completed results
+ * strictly before each fixture kickoff. No odds, lineups, xG or future data.
+ */
+import type { HistoricalResult, UpcomingFixture } from "./poisson";
+
+export const MODEL_V2_VERSION = "hybrid-poisson-elo-v2";
+
+export type MarketV2 =
+  | "1X2" | "DOUBLE_CHANCE" | "DRAW_NO_BET"
+  | "OVER_UNDER" | "BTTS" | "CLEAN_SHEET" | "CORRECT_SCORE";
+
+export interface PredictionV2 {
+  market: MarketV2;
+  selection: string;
+  probability: number;
+}
+
+export interface EngineV2Result {
+  matchId: string;
+  modelVersion: typeof MODEL_V2_VERSION;
+  expectedHomeGoals: number;
+  expectedAwayGoals: number;
+  homeWin: number;
+  draw: number;
+  awayWin: number;
+  predictions: PredictionV2[];
+  topCorrectScores: Array<{ score: string; probability: number }>;
+  sample: {
+    competitionMatches: number;
+    homeTeamMatches: number;
+    awayTeamMatches: number;
+  };
+  diagnostics: {
+    leagueHomeGoals: number;
+    leagueAwayGoals: number;
+    eloDifference: number;
+    lowScoreCorrection: number;
+  };
+  issuedAt: string;
+  warnings: string[];
+}
+
+export interface EngineV2Options {
+  minCompetitionMatches?: number;
+  minTeamMatches?: number;
+  maxHistoryDays?: number;
+  halfLifeDays?: number;
+  maxGoals?: number;
+  eloK?: number;
+  eloGoalScale?: number;
+}
+
+const DEFAULTS: Required<EngineV2Options> = {
+  minCompetitionMatches: 60,
+  minTeamMatches: 5,
+  maxHistoryDays: 730,
+  halfLifeDays: 210,
+  maxGoals: 8,
+  eloK: 20,
+  eloGoalScale: 0.0007
+};
+
+type WeightedTeam = {
+  homeN: number; awayN: number;
+  homeFor: number; homeAgainst: number;
+  awayFor: number; awayAgainst: number;
+  homeW: number; awayW: number;
+};
+
+const valid = (m: HistoricalResult): boolean =>
+  m.status === "finished" &&
+  Number.isInteger(m.homeScore) && m.homeScore! >= 0 &&
+  Number.isInteger(m.awayScore) && m.awayScore! >= 0 &&
+  Number.isFinite(Date.parse(m.kickoffAt));
+
+const decay = (date: number, target: number, halfLife: number): number =>
+  Math.pow(0.5, Math.max(0, target - date) / 86_400_000 / halfLife);
+
+function poisson(lambda: number, max: number): number[] {
+  const rate = Math.max(0.08, Math.min(5.5, lambda));
+  const p = [Math.exp(-rate)];
+  for (let i = 1; i <= max; i++) p.push(p[i - 1] * rate / i);
+  const sum = p.reduce((a, b) => a + b, 0);
+  return p.map(v => v / sum);
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v));
+}
+
+function round(v: number): number {
+  return Number(clamp(v, 0, 1).toFixed(6));
+}
+
+function eloRatings(history: HistoricalResult[], k: number): Map<string, number> {
+  const ratings = new Map<string, number>();
+  const ordered = history.slice().sort((a, b) => Date.parse(a.kickoffAt) - Date.parse(b.kickoffAt));
+  for (const match of ordered) {
+    const home = ratings.get(match.homeTeamId) ?? 1500;
+    const away = ratings.get(match.awayTeamId) ?? 1500;
+    const expectedHome = 1 / (1 + Math.pow(10, (away - (home + 55)) / 400));
+    const actualHome = match.homeScore! > match.awayScore! ? 1 :
+      match.homeScore === match.awayScore ? 0.5 : 0;
+    const margin = Math.abs(match.homeScore! - match.awayScore!);
+    const marginMultiplier = margin > 1 ? Math.log(margin + 1) * (2.2 / (Math.abs(home - away) * 0.001 + 2.2)) : 1;
+    const change = k * marginMultiplier * (actualHome - expectedHome);
+    ratings.set(match.homeTeamId, home + change);
+    ratings.set(match.awayTeamId, away - change);
+  }
+  return ratings;
+}
+
+function makeGrid(homeRate: number, awayRate: number, max: number, rho: number): number[][] {
+  const h = poisson(homeRate, max);
+  const a = poisson(awayRate, max);
+  const grid = h.map((hp, i) => a.map((ap, j) => hp * ap *
+    (i === 0 && j === 0 ? 1 - homeRate * awayRate * rho :
+     i === 0 && j === 1 ? 1 + homeRate * rho :
+     i === 1 && j === 0 ? 1 + awayRate * rho :
+     i === 1 && j === 1 ? 1 - rho : 1)));
+  const total = grid.flat().reduce((sum, p) => sum + Math.max(0, p), 0);
+  return grid.map(row => row.map(p => Math.max(0, p) / total));
+}
+
+function marketPredictions(grid: number[][]): PredictionV2[] {
+  let hw = 0, d = 0, aw = 0, btts = 0, homeCS = 0, awayCS = 0;
+  const totals = new Map<number, number>();
+  for (let h = 0; h < grid.length; h++) {
+    for (let a = 0; a < grid[h].length; a++) {
+      const p = grid[h][a];
+      if (h > a) hw += p; else if (h === a) d += p; else aw += p;
+      if (h > 0 && a > 0) btts += p;
+      if (a === 0) homeCS += p;
+      if (h === 0) awayCS += p;
+      totals.set(h + a, (totals.get(h + a) ?? 0) + p);
+    }
+  }
+  const out: PredictionV2[] = [
+    { market: "1X2", selection: "HOME_WIN", probability: round(hw) },
+    { market: "1X2", selection: "DRAW", probability: round(d) },
+    { market: "1X2", selection: "AWAY_WIN", probability: round(aw) },
+    { market: "DOUBLE_CHANCE", selection: "HOME_OR_DRAW", probability: round(hw + d) },
+    { market: "DOUBLE_CHANCE", selection: "DRAW_OR_AWAY", probability: round(d + aw) },
+    { market: "DOUBLE_CHANCE", selection: "EITHER_TEAM_WIN", probability: round(hw + aw) },
+    { market: "DRAW_NO_BET", selection: "HOME", probability: round(hw / Math.max(0.000001, hw + aw)) },
+    { market: "DRAW_NO_BET", selection: "AWAY", probability: round(aw / Math.max(0.000001, hw + aw)) },
+    { market: "BTTS", selection: "YES", probability: round(btts) },
+    { market: "BTTS", selection: "NO", probability: round(1 - btts) },
+    { market: "CLEAN_SHEET", selection: "HOME_TEAM", probability: round(homeCS) },
+    { market: "CLEAN_SHEET", selection: "AWAY_TEAM", probability: round(awayCS) }
+  ];
+  for (const line of [0.5, 1.5, 2.5, 3.5, 4.5]) {
+    let under = 0;
+    for (const [goals, p] of totals) if (goals < line) under += p;
+    const label = String(line).replace(".", "_");
+    out.push({ market: "OVER_UNDER", selection: "OVER_" + label, probability: round(1 - under) });
+    out.push({ market: "OVER_UNDER", selection: "UNDER_" + label, probability: round(under) });
+  }
+  return out;
+}
+
+/**
+ * Predict a fixture using a weighted competition baseline, venue-specific
+ * team attack/defence, empirical-Bayes shrinkage, Elo adjustment and a
+ * low-score Dixon-Coles correction. All training kickoffs precede the fixture.
+ */
+export function predictMatchV2(
+  fixture: UpcomingFixture,
+  source: HistoricalResult[],
+  issuedAt = new Date().toISOString(),
+  options: EngineV2Options = {}
+): EngineV2Result | null {
+  const cfg = { ...DEFAULTS, ...options };
+  const target = Date.parse(fixture.kickoffAt);
+  if (!Number.isFinite(target) || !fixture.id || !fixture.competitionId ||
+      !fixture.homeTeamId || !fixture.awayTeamId || fixture.homeTeamId === fixture.awayTeamId) return null;
+
+  const cutoff = target - cfg.maxHistoryDays * 86_400_000;
+  const history = source.filter(m => m.competitionId === fixture.competitionId &&
+    m.id !== fixture.id && valid(m) && Date.parse(m.kickoffAt) < target &&
+    Date.parse(m.kickoffAt) >= cutoff);
+  if (history.length < cfg.minCompetitionMatches) return null;
+
+  let homeGoals = 0, awayGoals = 0, totalWeight = 0;
+  const teams = new Map<string, WeightedTeam>();
+  const blank = (): WeightedTeam => ({
+    homeN: 0, awayN: 0, homeFor: 0, homeAgainst: 0,
+    awayFor: 0, awayAgainst: 0, homeW: 0, awayW: 0
+  });
+  for (const m of history) {
+    const w = decay(Date.parse(m.kickoffAt), target, cfg.halfLifeDays);
+    const hs = m.homeScore!, as = m.awayScore!;
+    homeGoals += hs * w; awayGoals += as * w; totalWeight += w;
+    const h = teams.get(m.homeTeamId) ?? blank();
+    h.homeN++; h.homeW += w; h.homeFor += hs * w; h.homeAgainst += as * w;
+    teams.set(m.homeTeamId, h);
+    const a = teams.get(m.awayTeamId) ?? blank();
+    a.awayN++; a.awayW += w; a.awayFor += as * w; a.awayAgainst += hs * w;
+    teams.set(m.awayTeamId, a);
+  }
+  const home = teams.get(fixture.homeTeamId), away = teams.get(fixture.awayTeamId);
+  const homeN = home ? home.homeN + home.awayN : 0;
+  const awayN = away ? away.homeN + away.awayN : 0;
+  if (!home || !away || homeN < cfg.minTeamMatches || awayN < cfg.minTeamMatches) return null;
+
+  const leagueHome = Math.max(0.25, homeGoals / Math.max(totalWeight, 0.001));
+  const leagueAway = Math.max(0.25, awayGoals / Math.max(totalWeight, 0.001));
+  const prior = 5;
+  const homeAttack = (home.homeFor + leagueHome * prior) / (home.homeW + prior) / leagueHome;
+  const awayDefence = (away.awayAgainst + leagueHome * prior) / (away.awayW + prior) / leagueHome;
+  const awayAttack = (away.awayFor + leagueAway * prior) / (away.awayW + prior) / leagueAway;
+  const homeDefence = (home.homeAgainst + leagueAway * prior) / (home.homeW + prior) / leagueAway;
+
+  let expectedHome = leagueHome * homeAttack * awayDefence;
+  let expectedAway = leagueAway * awayAttack * homeDefence;
+
+  // Elo is derived chronologically from the same pre-kickoff training sample.
+  const ratings = eloRatings(history, cfg.eloK);
+  const eloDifference = (ratings.get(fixture.homeTeamId) ?? 1500) -
+    (ratings.get(fixture.awayTeamId) ?? 1500);
+  const eloFactor = clamp(eloDifference * cfg.eloGoalScale, -0.22, 0.22);
+  expectedHome = clamp(expectedHome * (1 + eloFactor), 0.15, 4.5);
+  expectedAway = clamp(expectedAway * (1 - eloFactor), 0.15, 4.5);
+
+  const rho = -0.06;
+  const grid = makeGrid(expectedHome, expectedAway, cfg.maxGoals, rho);
+  let homeWin = 0, draw = 0, awayWin = 0;
+  for (let h = 0; h < grid.length; h++) for (let a = 0; a < grid[h].length; a++) {
+    if (h > a) homeWin += grid[h][a];
+    else if (h === a) draw += grid[h][a];
+    else awayWin += grid[h][a];
+  }
+  const correctScores = grid.flatMap((row, h) => row.map((p, a) => ({
+    score: h + "-" + a, probability: round(p)
+  }))).sort((a, b) => b.probability - a.probability).slice(0, 5);
+
+  const warnings: string[] = [
+    "Research-only v2 model; not connected to the live website.",
+    "No odds, lineups, injuries, xG or first/second-half score data are used.",
+    "Probabilities are uncalibrated until a sufficiently large chronological backtest is completed."
+  ];
+  if (history.length < 150) warnings.push("Competition history sample is limited.");
+  if (homeN < 10 || awayN < 10) warnings.push("One or both teams have limited match history.");
+
+  return {
+    matchId: fixture.id,
+    modelVersion: MODEL_V2_VERSION,
+    expectedHomeGoals: Number(expectedHome.toFixed(3)),
+    expectedAwayGoals: Number(expectedAway.toFixed(3)),
+    homeWin: round(homeWin), draw: round(draw), awayWin: round(awayWin),
+    predictions: marketPredictions(grid),
+    topCorrectScores: correctScores,
+    sample: { competitionMatches: history.length, homeTeamMatches: homeN, awayTeamMatches: awayN },
+    diagnostics: {
+      leagueHomeGoals: Number(leagueHome.toFixed(3)),
+      leagueAwayGoals: Number(leagueAway.toFixed(3)),
+      eloDifference: Math.round(eloDifference),
+      lowScoreCorrection: rho
+    },
+    issuedAt,
+    warnings
+  };
+}
