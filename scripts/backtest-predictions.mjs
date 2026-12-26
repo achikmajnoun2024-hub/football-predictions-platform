@@ -49,7 +49,7 @@ assert(smokeBase.predictions.filter(p => p.market === "1X2").every(p => Number.i
 assert(smokeBase.predictions.every(p => Number.isFinite(p.probability) && p.probability >= 0 && p.probability <= 1), "all market probabilities must be finite and bounded");
 assert(Math.abs(smokeBase.predictions.find(p => p.market === "BTTS" && p.selection === "YES").probability + smokeBase.predictions.find(p => p.market === "BTTS" && p.selection === "NO").probability - 1) < 1e-6, "BTTS probabilities must complement");
 const futureAndSameDay = smokeHistory.concat([
-  { id: "same-day-leak", competitionId: "smoke-competition", homeTeamId: smokeTeams[2], awayTeamId: smokeTeams[3], kickoffAt: smokeFixture.kickoffAt, status: "finished", homeScore: 20, awayScore: 0 },
+  { id: "same-day-leak", competitionId: "smoke-competition", homeTeamId: smokeTeams[2], awayTeamId: smokeTeams[3], kickoffAt: "2025-07-01T06:00:00.000Z", status: "finished", homeScore: 20, awayScore: 0 },
   { id: "future-leak", competitionId: "smoke-competition", homeTeamId: smokeTeams[4], awayTeamId: smokeTeams[5], kickoffAt: "2025-07-02T12:00:00.000Z", status: "finished", homeScore: 0, awayScore: 20 }
 ]);
 const smokeNoLeak = predictMatchV2(smokeFixture, futureAndSameDay, issuedAt);
