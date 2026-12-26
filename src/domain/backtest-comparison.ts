@@ -28,6 +28,30 @@ export interface PredictionComparisonResult {
   v2SelectionHoldout: Array<{ market: PredictionMarket; selection: string; trainingSamples: number; holdoutSamples: number; raw: Metrics | null; calibrated: Metrics | null; engineCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
   v2OneXTwoHoldout: { trainingSamples: number; holdoutSamples: number; temperature: number | null; raw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; calibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null };
   v2OneXTwo: { predictions: number; accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
+  byCompetition: Array<{
+    competitionId: string;
+    fixtures: number;
+    oneXTwo: {
+      predictions: number;
+      accuracy: number | null;
+      multiclassBrier: number | null;
+      logLoss: number | null;
+      trainingSamples: number;
+      holdoutSamples: number;
+      temperature: number | null;
+      holdoutRaw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
+      holdoutCalibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null;
+    };
+    goals: {
+      predictions: number;
+      homeMae: number | null;
+      awayMae: number | null;
+      homeRmse: number | null;
+      awayRmse: number | null;
+      homeBias: number | null;
+      awayBias: number | null;
+    };
+  }>;
 }
 
 function outcome(prediction: CandidatePrediction | PredictionV2, home: number, away: number): boolean {
@@ -126,11 +150,13 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const v2Samples: BinarySample[] = [];
   const commonV1: BinarySample[] = [];
   const commonV2: BinarySample[] = [];
-  const oneXTwo: Array<{ p: [number,number,number]; actual: number; kickoffAt: string }> = [];
+  const oneXTwo: Array<{ p: [number,number,number]; actual: number; kickoffAt: string; competitionId: string }> = [];
+  const goalSamples = new Map<string, Array<{ expectedHome: number; expectedAway: number; actualHome: number; actualAway: number; kickoffAt: string }>>();
+  const competitionFixtures = new Map<string, number>();
   const v2SelectionSamples = new Map<string, BinarySample[]>();
 
   for (const fixture of finished) {
-    const target = {
+    competitionFixtures.set(fixture.competitionId, (competitionFixtures.get(fixture.competitionId) ?? 0) + 1);\n    const target = {
       id: fixture.id, competitionId: fixture.competitionId,
       homeTeamId: fixture.homeTeamId, awayTeamId: fixture.awayTeamId,
       kickoffAt: fixture.kickoffAt
@@ -160,7 +186,16 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       }
       const probs: [number,number,number] = [v2.homeWin, v2.draw, v2.awayWin];
       const actual = fixture.homeScore! > fixture.awayScore! ? 0 : fixture.homeScore === fixture.awayScore ? 1 : 2;
-      oneXTwo.push({ p: probs, actual, kickoffAt: fixture.kickoffAt });
+      oneXTwo.push({ p: probs, actual, kickoffAt: fixture.kickoffAt, competitionId: fixture.competitionId });
+      const goals = goalSamples.get(fixture.competitionId) ?? [];
+      goals.push({
+        expectedHome: v2.expectedHomeGoals,
+        expectedAway: v2.expectedAwayGoals,
+        actualHome: fixture.homeScore!,
+        actualAway: fixture.awayScore!,
+        kickoffAt: fixture.kickoffAt
+      });
+      goalSamples.set(fixture.competitionId, goals);
       const candidates = v2.predictions.filter(p =>
         V1_MARKETS.has(p.market as PredictionMarket) &&
         (p.market !== "OVER_UNDER" || V1_LINES.has(p.selection)) &&
@@ -216,6 +251,57 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     raw: multiclassMetrics(oneXTwoHoldout),
     calibrated: bestTemperature === null ? null : multiclassMetrics(oneXTwoHoldout, bestTemperature)
   };
+
+  const byCompetition = [...competitionFixtures.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([competitionId, fixtures]) => {
+    const samples = oneXTwo.filter(sample => sample.competitionId === competitionId);
+    const split = Math.floor(samples.length * 0.7);
+    const training = samples.slice(0, split);
+    const holdout = samples.slice(split);
+    let temperature: number | null = null;
+    let bestLoss = Number.POSITIVE_INFINITY;
+    if (training.length >= 100 && holdout.length >= 50) {
+      for (let value = 0.5; value <= 2.5001; value += 0.02) {
+        const score = multiclassMetrics(training, value);
+        if (score.logLoss !== null && score.logLoss < bestLoss) {
+          bestLoss = score.logLoss;
+          temperature = Number(value.toFixed(2));
+        }
+      }
+    }
+    const goalRows = goalSamples.get(competitionId) ?? [];
+    const goalSplit = Math.floor(goalRows.length * 0.7);
+    const goalHoldout = goalRows.slice(goalSplit);
+    const goalError = (key: "expectedHome" | "expectedAway", actual: "actualHome" | "actualAway", kind: "mae" | "rmse" | "bias") => {
+      if (!goalHoldout.length) return null;
+      const errors = goalHoldout.map(row => row[key] - row[actual]);
+      const value = errors.reduce((sum, error) => sum + (kind === "mae" ? Math.abs(error) : kind === "rmse" ? error * error : error), 0) / errors.length;
+      return kind === "rmse" ? Math.sqrt(value) : value;
+    };
+    return {
+      competitionId,
+      fixtures,
+      oneXTwo: {
+        predictions: samples.length,
+        accuracy: multiclassMetrics(samples).accuracy,
+        multiclassBrier: multiclassMetrics(samples).multiclassBrier,
+        logLoss: multiclassMetrics(samples).logLoss,
+        trainingSamples: training.length,
+        holdoutSamples: holdout.length,
+        temperature,
+        holdoutRaw: multiclassMetrics(holdout),
+        holdoutCalibrated: temperature === null ? null : multiclassMetrics(holdout, temperature)
+      },
+      goals: {
+        predictions: goalHoldout.length,
+        homeMae: goalError("expectedHome", "actualHome", "mae"),
+        awayMae: goalError("expectedAway", "actualAway", "mae"),
+        homeRmse: goalError("expectedHome", "actualHome", "rmse"),
+        awayRmse: goalError("expectedAway", "actualAway", "rmse"),
+        homeBias: goalError("expectedHome", "actualHome", "bias"),
+        awayBias: goalError("expectedAway", "actualAway", "bias")
+      }
+    };
+  });
   const v2SelectionHoldout = [...v2SelectionSamples.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, samples]) => {
     const split = Math.floor(samples.length * 0.7);
     const training = samples.slice(0, split), holdout = samples.slice(split);
@@ -258,6 +344,6 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     calibrationHoldoutByMarket,
     v2SelectionHoldout,
     v2OneXTwoHoldout,
-    v2OneXTwo: { predictions: n, accuracy: acc, multiclassBrier: x2, logLoss: ll }
+    v2OneXTwo: { predictions: n, accuracy: acc, multiclassBrier: x2, logLoss: ll },\n    byCompetition
   };
 }
