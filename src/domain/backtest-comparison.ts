@@ -7,7 +7,7 @@ import {
 } from "./poisson";
 import { predictMatchV2, type PredictionV2 } from "./prediction-v2";
 
-type BinarySample = { probability: number; won: boolean; market: PredictionMarket; kickoffAt: string };
+type BinarySample = { probability: number; won: boolean; market: PredictionMarket; kickoffAt: string; calibratedProbability?: number };
 type Metrics = {
   predictions: number;
   wins: number;
@@ -25,7 +25,7 @@ export interface PredictionComparisonResult {
   common: { fixtures: number; v1: Metrics | null; v2: Metrics | null };
   commonByMarket: Array<{ market: PredictionMarket; v1: Metrics | null; v2: Metrics | null }>;
   calibrationHoldoutByMarket: Array<{ market: PredictionMarket; trainingSamples: number; holdoutSamples: number; v1Raw: Metrics | null; v2Raw: Metrics | null; v2PlattCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
-  v2SelectionHoldout: Array<{ market: PredictionMarket; selection: string; trainingSamples: number; holdoutSamples: number; raw: Metrics | null; calibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
+  v2SelectionHoldout: Array<{ market: PredictionMarket; selection: string; trainingSamples: number; holdoutSamples: number; raw: Metrics | null; calibrated: Metrics | null; engineCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
   v2OneXTwoHoldout: { trainingSamples: number; holdoutSamples: number; temperature: number | null; raw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; calibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null };
   v2OneXTwo: { predictions: number; accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
 }
@@ -153,7 +153,8 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
           probability: candidate.probability,
           won: outcome(candidate, fixture.homeScore!, fixture.awayScore!),
           market,
-          kickoffAt: fixture.kickoffAt
+          kickoffAt: fixture.kickoffAt,
+          calibratedProbability: candidate.calibratedProbability
         });
         v2SelectionSamples.set(key, samples);
       }
@@ -228,6 +229,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       calibrated: calibration
         ? metrics(holdout.map(sample => ({ ...sample, probability: applyPlatt(sample.probability, calibration) })))
         : null,
+      engineCalibrated: metrics(holdout.map(sample => ({ ...sample, probability: sample.calibratedProbability ?? sample.probability }))),
       calibration
     };
   });
