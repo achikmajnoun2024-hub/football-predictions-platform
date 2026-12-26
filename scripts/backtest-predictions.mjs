@@ -15,6 +15,48 @@ execFileSync("npx", [
 await writeFile(resolve(build, "package.json"), '{"type":"commonjs"}');
 const require = createRequire(import.meta.url);
 const { runPredictionComparison } = require(resolve(build, "domain/backtest-comparison.js"));
+const { predictMatchV2 } = require(resolve(build, "domain/prediction-v2.js"));
+
+function assert(condition, message) {
+  if (!condition) throw new Error("Prediction-engine smoke test failed: " + message);
+}
+
+// Deterministic invariant tests run on every CI backtest, without external data.
+const smokeTeams = Array.from({ length: 12 }, (_, i) => "smoke-team-" + i);
+const smokeHistory = [];
+for (let i = 0; i < 180; i++) {
+  const home = i % smokeTeams.length;
+  const away = (i * 5 + 3) % smokeTeams.length;
+  if (home === away) continue;
+  smokeHistory.push({
+    id: "smoke-history-" + i, competitionId: "smoke-competition",
+    homeTeamId: smokeTeams[home], awayTeamId: smokeTeams[away],
+    kickoffAt: new Date(Date.UTC(2025, 0, 1 + i)).toISOString(),
+    status: "finished", homeScore: (i * 7 + home) % 4, awayScore: (i * 3 + away) % 3
+  });
+}
+const smokeFixture = {
+  id: "smoke-target", competitionId: "smoke-competition",
+  homeTeamId: smokeTeams[0], awayTeamId: smokeTeams[1],
+  kickoffAt: "2025-07-01T12:00:00.000Z"
+};
+const issuedAt = "2025-07-01T00:00:00.000Z";
+const smokeBase = predictMatchV2(smokeFixture, smokeHistory, issuedAt);
+assert(smokeBase, "baseline fixture should produce a prediction");
+assert(Math.abs(smokeBase.homeWin + smokeBase.draw + smokeBase.awayWin - 1) < 1e-6, "1X2 probabilities must sum to one");
+assert(smokeBase.predictions.every(p => Number.isFinite(p.probability) && p.probability >= 0 && p.probability <= 1), "all market probabilities must be finite and bounded");
+assert(Math.abs(smokeBase.predictions.find(p => p.market === "BTTS" && p.selection === "YES").probability + smokeBase.predictions.find(p => p.market === "BTTS" && p.selection === "NO").probability - 1) < 1e-6, "BTTS probabilities must complement");
+const futureAndSameDay = smokeHistory.concat([
+  { id: "same-day-leak", competitionId: "smoke-competition", homeTeamId: smokeTeams[2], awayTeamId: smokeTeams[3], kickoffAt: smokeFixture.kickoffAt, status: "finished", homeScore: 20, awayScore: 0 },
+  { id: "future-leak", competitionId: "smoke-competition", homeTeamId: smokeTeams[4], awayTeamId: smokeTeams[5], kickoffAt: "2025-07-02T12:00:00.000Z", status: "finished", homeScore: 0, awayScore: 20 }
+]);
+const smokeNoLeak = predictMatchV2(smokeFixture, futureAndSameDay, issuedAt);
+assert(JSON.stringify(smokeBase) === JSON.stringify(smokeNoLeak), "same-day and future results must not leak into predictions");
+const smokeBivariate = predictMatchV2(smokeFixture, smokeHistory, issuedAt, { sharedGoalRate: 0.1, rho: 0 });
+assert(smokeBivariate, "bivariate Poisson fixture should produce a prediction");
+assert(Math.abs(smokeBivariate.homeWin + smokeBivariate.draw + smokeBivariate.awayWin - 1) < 1e-6, "bivariate 1X2 probabilities must sum to one");
+assert(Number.isFinite(smokeBivariate.diagnostics.sharedGoalRate), "bivariate shared-goal diagnostic must be finite");
+console.log("Prediction-engine smoke tests passed: probability invariants, bivariate grid, and no-future-data leakage.");
 
 let rows;
 const inputIndex = process.argv.indexOf("--input");
