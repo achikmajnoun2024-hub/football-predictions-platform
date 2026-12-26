@@ -7,7 +7,7 @@ import {
 } from "./poisson";
 import { predictMatchV2, type PredictionV2 } from "./prediction-v2";
 
-type BinarySample = { probability: number; won: boolean };
+type BinarySample = { probability: number; won: boolean; market: PredictionMarket };
 type Metrics = {
   predictions: number;
   wins: number;
@@ -23,6 +23,7 @@ export interface PredictionComparisonResult {
   v1: { predictions: number; coverage: number; metrics: Metrics | null };
   v2: { predictions: number; coverage: number; metrics: Metrics | null };
   common: { fixtures: number; v1: Metrics | null; v2: Metrics | null };
+  commonByMarket: Array<{ market: PredictionMarket; v1: Metrics | null; v2: Metrics | null }>;
   v2OneXTwo: { predictions: number; accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
 }
 
@@ -90,7 +91,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     const v1 = predictWithPoisson(target, finished);
     const v2 = predictMatchV2(target, finished);
     if (v1) {
-      const sample = { probability: v1.probability, won: isPredictionCorrect(v1 as CandidatePrediction, fixture.homeScore!, fixture.awayScore!) };
+      const sample = { probability: v1.probability, won: isPredictionCorrect(v1 as CandidatePrediction, fixture.homeScore!, fixture.awayScore!), market: v1.market };
       v1Samples.push(sample);
     }
     if (v2) {
@@ -103,7 +104,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
         p.probability >= 0.62
       ).sort((a,b) => b.probability - a.probability);
       const selected = candidates[0];
-      if (selected) v2Samples.push({ probability: selected.probability, won: outcome(selected, fixture.homeScore!, fixture.awayScore!) });
+      if (selected) v2Samples.push({ probability: selected.probability, won: outcome(selected, fixture.homeScore!, fixture.awayScore!), market: selected.market as PredictionMarket });
     }
     if (v1 && v2) {
       // Compare the exact same event/market/selection from both models.
@@ -114,11 +115,13 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       if (matching) {
         commonV1.push({
           probability: v1.probability,
-          won: isPredictionCorrect(v1 as CandidatePrediction, fixture.homeScore!, fixture.awayScore!)
+          won: isPredictionCorrect(v1 as CandidatePrediction, fixture.homeScore!, fixture.awayScore!),
+          market: v1.market
         });
         commonV2.push({
           probability: matching.probability,
-          won: outcome(matching, fixture.homeScore!, fixture.awayScore!)
+          won: outcome(matching, fixture.homeScore!, fixture.awayScore!),
+          market: v1.market
         });
       }
     }
@@ -136,6 +139,11 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     v1: { predictions: v1Samples.length, coverage: finished.length ? v1Samples.length / finished.length : 0, metrics: metrics(v1Samples) },
     v2: { predictions: v2Samples.length, coverage: finished.length ? v2Samples.length / finished.length : 0, metrics: metrics(v2Samples) },
     common: { fixtures: commonV1.length, v1: metrics(commonV1), v2: metrics(commonV2) },
+    commonByMarket: [...new Set(commonV1.map(x => x.market))].sort().map(market => ({
+      market,
+      v1: metrics(commonV1.filter(x => x.market === market)),
+      v2: metrics(commonV2.filter(x => x.market === market))
+    })),
     v2OneXTwo: { predictions: n, accuracy: acc, multiclassBrier: x2, logLoss: ll }
   };
 }
