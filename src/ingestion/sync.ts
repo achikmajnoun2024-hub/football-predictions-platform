@@ -71,7 +71,7 @@ async function backfillOneTeamLogo(env: SyncEnv): Promise<TeamLogoBackfillResult
   if (!candidate) return { checked: false, found: false };
 
   const providerTeamId = candidate.id.slice("sportapi:".length);
-  if (!/^\\d+$/.test(providerTeamId)) return { checked: false, found: false };
+  if (!/^\d+$/.test(providerTeamId)) return { checked: false, found: false };
 
   // One profile lookup per sync cycle. This is deliberately separate from
   // fixture polling and capped at one team to protect the provider quota.
@@ -92,7 +92,7 @@ async function backfillOneTeamLogo(env: SyncEnv): Promise<TeamLogoBackfillResult
     throw new Error("SportAPI returned an unexpected team profile response.");
   }
 
-  const logoMatch = String(body.team.logo_file ?? "").match(/^espn-(\\d+)\\.png$/i);
+  const logoMatch = String(body.team.logo_file ?? "").match(/^espn-(\d+)\.png$/i);
   let crestUrl: string | null = null;
   if (logoMatch) {
     const candidateUrl = `https://a.espncdn.com/i/teamlogos/soccer/500/${logoMatch[1]}.png`;
