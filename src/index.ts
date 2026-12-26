@@ -30,8 +30,8 @@ const page = `<!doctype html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#090e18">
-<meta name="description" content="MatchPoint — تحليلات وتوقعات كرة القدم">
-<title>MatchPoint | توقعات كرة القدم</title>
+<meta name="description" content="AI BET PLATFORM — تحليلات وتوقعات كرة القدم">
+<title>AI BET PLATFORM | توقعات كرة القدم</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap');
 :root{color-scheme:dark;--bg:#090e18;--panel:#111b2b;--panel2:#172438;--line:#26364c;--text:#f5f7fb;--muted:#93a2b8;--lime:#c8f36c;--red:#ff777e;--gold:#f0c66c}
@@ -102,11 +102,11 @@ body,main,.hero,.hero h1,.hero p,.hero-foot,.heading,.heading>div,.day,.status-g
 </style>
 </head>
 <body>
-<header class="top"><div class="top-inner"><div class="brand"><span class="mark" aria-label="AI Bet logo"><svg viewBox="0 0 48 48" role="img" aria-hidden="true"><path d="M24 3.5 41 10v12.2c0 10.2-6.9 18-17 22.3C13.9 40.2 7 32.4 7 22.2V10L24 3.5Z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/><path d="m15.5 29 8.5-16 8.5 16M19 23h10M34 17v12" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-name"><b>AI</b> BET <small>PLATFORM</small></span></div><div class="connection" id="connection"><i class="dot"></i><span>جاري الاتصال</span></div></div></header>
+<header class="top"><div class="top-inner"><div class="brand"><span class="mark" aria-label="AI Bet Platform logo"><svg viewBox="0 0 64 64" role="img" aria-hidden="true"><path d="M32 4 55 17v30L32 60 9 47V17L32 4Z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="m32 13 12 7v14l-12 7-12-7V20l12-7Z" fill="#101827" stroke="currentColor" stroke-width="2"/><path d="m26 32 6-12 6 12M28.5 27h7M18 44l7-4M46 44l-7-4M14 22l6 1M50 22l-6 1" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14" cy="22" r="2.4" fill="currentColor"/><circle cx="50" cy="22" r="2.4" fill="currentColor"/><circle cx="18" cy="44" r="2.4" fill="currentColor"/><circle cx="46" cy="44" r="2.4" fill="currentColor"/></svg></span><span class="brand-name"><b>AI</b> BET <small>PLATFORM</small></span></div><div class="connection" id="connection"><i class="dot"></i><span>جاري الاتصال</span></div></div></header>
 <main>
 <section class="hero"><div class="kicker">✦ منصة تحليل كرة القدم</div><h1>اقرأ المباراة قبل صافرة البداية</h1><p>تحليلات إحصائية وتوقع واحد مختار لكل مباراة، مع توضيح مستوى الثقة ونتيجة التوقع بعد نهاية اللقاء.</p><div class="hero-foot"><strong>مباراة واحدة</strong><span>•</span><strong>توقع واحد</strong><span>•</span><span>بتوقيت الجزائر</span></div></section>
 <section><div class="heading"><div><h2>مباريات اليوم وغداً</h2><p>تابع المواجهات والتوقعات في مكان واحد</p></div><div class="date" id="dates">جارٍ تحميل التاريخ</div></div><div id="matches"><div class="empty">جارٍ تحميل المباريات…</div></div><div class="notice">التوقعات المعروضة تجريبية وتعتمد على تحليل إحصائي للبيانات المتاحة. نسبة الثقة تقدير احتمالي وليست ضماناً للنتيجة أو توصية بالمراهنة.</div></section>
-</main><footer>© MatchPoint — جميع الحقوق محفوظة · توقيت الجزائر</footer>
+</main><footer>© AI BET PLATFORM — جميع الحقوق محفوظة · توقيت الجزائر</footer>
 <script>
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmtDate=new Intl.DateTimeFormat('ar-DZ',{day:'numeric',month:'long',timeZone:'Africa/Algiers'});
