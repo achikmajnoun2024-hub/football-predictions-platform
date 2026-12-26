@@ -7,13 +7,15 @@ The offline backtest combines two sources:
 
 Source: https://github.com/openfootball/football.json
 
+- `footballcharts-secondary-and-regional.json`: 11,150 completed fixtures from ten additional competitions (Algeria Ligue 1; Germany 2. Bundesliga; Spain LaLiga2; Italy Serie B; France Ligue 2; Portugal Liga 2; Netherlands Eredivisie; Belgium Pro League; England League One and League Two), derived from the football-results-dataset repository. The upstream dataset reports 76,805 matches across 92 leagues and 42 countries, with UTC kickoffs and half-time/full-time scores. This curated subset is licensed CC BY 4.0; attribution: Damir Devetak / football-charts.com, "Football Match Results and Goal Timing, 92 Leagues (2023–2026)", repository `https://github.com/ddevetak/football-results-dataset`, license `https://creativecommons.org/licenses/by/4.0/`. The original source includes goal-minute fields, but this model fixture subset uses only match IDs, competition/team IDs, UTC kickoff and final scores.
+
 For conservative chronological evaluation, imported fixtures use date-only timestamps at 12:00 UTC. This deliberately treats all matches on the same calendar date within a competition as simultaneous, preventing one result from leaking into another same-day prediction when reliable kickoff time zones are unavailable. Matches without a full-time score are excluded.
 
 The backtest command also runs deterministic engine smoke checks on every CI run: probability bounds and sums, BTTS complementarity, bivariate-grid validity, and invariance to same-day/future results (a direct guard against temporal leakage).
 
 ## Current-season source audit (2026/27)
 
-On 2026-12-26, the OpenFootball 2026/27 files for the five major leagues contained only 33–64 completed results per league, with the latest scored match dated 2026-09-20. The remaining scheduled fixtures had no full-time score. These partial files were deliberately excluded from the model dataset so that an incomplete season snapshot could not distort training or evaluation. The current backtest therefore remains a fixed, reproducible 7,724-match historical set rather than claiming complete 2026/27 coverage.
+On 2026-12-26, the OpenFootball 2026/27 files for the five major leagues contained only 33–64 completed results per league, with the latest scored match dated 2026-09-20. The remaining scheduled fixtures had no full-time score. These partial files were deliberately excluded from the model dataset so that an incomplete season snapshot could not distort training or evaluation. The current backtest therefore remains a fixed, reproducible multi-source historical set rather than claiming complete 2026/27 coverage.
 
 These fixed fixtures are used only for reproducible offline model evaluation. They are not read by the live Worker and do not modify Supabase production data. The OpenFootball source is volunteer-maintained; coverage and completeness can vary by league and season.
 
