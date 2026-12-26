@@ -95,10 +95,12 @@ if (inputIndex >= 0) {
     readFile(resolve(root, path), "utf8").then(JSON.parse)
   ))).flat();
   // Avoid duplicating the legacy Premier League competition; retain its Championship history.
-  rows = legacy.filter(match => match.competitionId !== "football-data:2016").concat(additional);
+  const footballCharts = JSON.parse(await readFile(resolve(root, "data/backtest/footballcharts-secondary-and-regional.json"), "utf8"));
+  // Add CC BY 4.0 second tiers, regional leagues and Algeria; these use distinct competition IDs.
+  rows = legacy.filter(match => match.competitionId !== "football-data:2016").concat(additional, footballCharts);
 }
 if (!Array.isArray(rows) || rows.some(x => !x || typeof x.id !== "string" || typeof x.competitionId !== "string")) {
   throw new Error("Input must be a JSON array of HistoricalResult rows.");
 }
 const result = runPredictionComparison(rows);
-console.log(JSON.stringify({ input: inputIndex >= 0 ? process.argv[inputIndex + 1] : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "combined-legacy-championship-and-openfootball-top-five", result }, null, 2));
+console.log(JSON.stringify({ input: inputIndex >= 0 ? process.argv[inputIndex + 1] : process.argv.includes("--smoke") ? "deterministic-smoke-data" : "combined-legacy-openfootball-and-footballcharts-18-competition-fixtures", result }, null, 2));
