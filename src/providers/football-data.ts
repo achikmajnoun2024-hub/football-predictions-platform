@@ -7,8 +7,8 @@ type FootballDataMatch = {
   lastUpdated?: string;
   competition?: { id?: number; name?: string };
   area?: { name?: string };
-  homeTeam?: { id?: number; name?: string };
-  awayTeam?: { id?: number; name?: string };
+  homeTeam?: { id?: number; name?: string; crest?: string };
+  awayTeam?: { id?: number; name?: string; crest?: string };
   score?: { fullTime?: { home?: number | null; away?: number | null } };
 };
 
@@ -93,8 +93,10 @@ export async function fetchFootballDataFixturesForDates(
       country: item.area?.name || undefined,
       homeTeamId: String(item.homeTeam.id),
       homeTeamName: item.homeTeam.name,
+      homeTeamCrest: item.homeTeam.crest,
       awayTeamId: String(item.awayTeam.id),
       awayTeamName: item.awayTeam.name,
+      awayTeamCrest: item.awayTeam.crest,
       kickoffAt,
       status: normalizeStatus(item.status),
       ...(homeScore == null ? {} : { homeScore }),
