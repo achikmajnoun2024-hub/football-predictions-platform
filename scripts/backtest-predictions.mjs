@@ -118,10 +118,34 @@ if (inputIndex >= 0) {
     ? { ...match, kickoffAt: match.kickoffAt.slice(0, 10) + "T23:59:59.999Z" }
     : match;
   const combined = legacy.filter(match => match.competitionId !== "football-data:2016").concat(additional, footballCharts).map(normalizeDateOnly);
-  const fixtureKey = match => [match.kickoffAt.slice(0, 10), match.homeTeamId.split(":").at(-1), match.awayTeamId.split(":").at(-1)].join("|");
+  const competitionAliases = new Map([
+    ["openfootball:en.1", "footballcharts:premier"],
+    ["openfootball:de.1", "footballcharts:germany1"],
+    ["openfootball:es.1", "footballcharts:spain1"],
+    ["openfootball:it.1", "footballcharts:italy1"],
+    ["openfootball:fr.1", "footballcharts:france1"],
+    ["football-data:2021", "footballcharts:cha"]
+  ]);
+  // Deduplicate only within the same canonical competition; identical club names
+  // on the same date in different leagues must never erase one another.
+  const fixtureKey = match => [
+    competitionAliases.get(match.competitionId) ?? match.competitionId,
+    match.kickoffAt.slice(0, 10),
+    match.homeTeamId.split(":").at(-1),
+    match.awayTeamId.split(":").at(-1)
+  ].join("|");
   const deduplicated = new Map();
   for (const match of combined) if (!deduplicated.has(fixtureKey(match))) deduplicated.set(fixtureKey(match), match);
   rows = [...deduplicated.values()].sort((a, b) => a.kickoffAt.localeCompare(b.kickoffAt));
+  const invalidRows = rows.filter(match =>
+    match.status !== "finished" ||
+    !Number.isInteger(match.homeScore) || match.homeScore < 0 ||
+    !Number.isInteger(match.awayScore) || match.awayScore < 0 ||
+    !Number.isFinite(Date.parse(match.kickoffAt))
+  );
+  if (invalidRows.length) throw new Error(`Historical dataset contains ${invalidRows.length} invalid completed fixtures.`);
+  const duplicateIds = rows.length - new Set(rows.map(match => match.id)).size;
+  if (duplicateIds) throw new Error(`Historical dataset contains ${duplicateIds} duplicate fixture IDs.`);
 }
 if (!Array.isArray(rows) || rows.some(x => !x || typeof x.id !== "string" || typeof x.competitionId !== "string")) {
   throw new Error("Input must be a JSON array of HistoricalResult rows.");
