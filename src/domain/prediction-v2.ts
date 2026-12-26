@@ -41,6 +41,7 @@ export interface EngineV2Result {
     leagueAwayGoals: number;
     eloDifference: number;
     lowScoreCorrection: number;
+    sharedGoalRate: number;
   };
   issuedAt: string;
   warnings: string[];
@@ -56,6 +57,10 @@ export interface EngineV2Options {
   eloGoalScale?: number;
   priorMatches?: number;
   rho?: number;
+  /** Shared-goal component for a bivariate Poisson score model. */
+  sharedGoalRate?: number;
+  /** Estimate the shared-goal component from pre-kickoff league score covariance. */
+  estimateSharedGoalRate?: boolean;
 }
 
 const DEFAULTS: Required<EngineV2Options> = {
@@ -67,7 +72,9 @@ const DEFAULTS: Required<EngineV2Options> = {
   eloK: 20,
   eloGoalScale: 0.0007,
   priorMatches: 5,
-  rho: -0.06
+  rho: -0.06,
+  sharedGoalRate: 0,
+  estimateSharedGoalRate: false
 };
 
 type WeightedTeam = {
@@ -120,16 +127,32 @@ function eloRatings(history: HistoricalResult[], k: number): Map<string, number>
   return ratings;
 }
 
-function makeGrid(homeRate: number, awayRate: number, max: number, rho: number): number[][] {
-  const h = poisson(homeRate, max);
-  const a = poisson(awayRate, max);
-  const grid = h.map((hp, i) => a.map((ap, j) => hp * ap *
+function makeGrid(homeRate: number, awayRate: number, max: number, rho: number, sharedRate = 0): number[][] {
+  const shared = clamp(sharedRate, 0, Math.max(0, Math.min(homeRate, awayRate) - 0.05));
+  let grid: number[][];
+  if (shared <= 0.001) {
+    const h = poisson(homeRate, max);
+    const a = poisson(awayRate, max);
+    grid = h.map(hp => a.map(ap => hp * ap));
+  } else {
+    // Bivariate Poisson: home = U + W, away = V + W.
+    // W is the shared scoring component; marginal expected goals stay unchanged.
+    const h = poisson(Math.max(0.01, homeRate - shared), max);
+    const a = poisson(Math.max(0.01, awayRate - shared), max);
+    const common = poisson(shared, max);
+    grid = Array.from({ length: max + 1 }, (_, i) => Array.from({ length: max + 1 }, (_, j) => {
+      let probability = 0;
+      for (let k = 0; k <= Math.min(i, j); k++) probability += h[i - k] * a[j - k] * common[k];
+      return probability;
+    }));
+  }
+  grid = grid.map((row, i) => row.map((p, j) => p *
     (i === 0 && j === 0 ? 1 - homeRate * awayRate * rho :
      i === 0 && j === 1 ? 1 + homeRate * rho :
      i === 1 && j === 0 ? 1 + awayRate * rho :
      i === 1 && j === 1 ? 1 - rho : 1)));
   const total = grid.flat().reduce((sum, p) => sum + Math.max(0, p), 0);
-  return grid.map(row => row.map(p => Math.max(0, p) / total));
+  return grid.map(row => row.map(p => Math.max(0, p) / Math.max(total, 1e-12)));
 }
 
 type PlattCalibration = { intercept: number; slope: number };
@@ -238,7 +261,7 @@ export function predictMatchV2(
     Date.parse(m.kickoffAt) >= cutoff);
   if (history.length < cfg.minCompetitionMatches) return null;
 
-  let homeGoals = 0, awayGoals = 0, totalWeight = 0;
+  let homeGoals = 0, awayGoals = 0, homeAwayProduct = 0, totalWeight = 0;
   const teams = new Map<string, WeightedTeam>();
   const blank = (): WeightedTeam => ({
     homeN: 0, awayN: 0, homeFor: 0, homeAgainst: 0,
@@ -247,7 +270,7 @@ export function predictMatchV2(
   for (const m of history) {
     const w = decay(Date.parse(m.kickoffAt), target, cfg.halfLifeDays);
     const hs = m.homeScore!, as = m.awayScore!;
-    homeGoals += hs * w; awayGoals += as * w; totalWeight += w;
+    homeGoals += hs * w; awayGoals += as * w; homeAwayProduct += hs * as * w; totalWeight += w;
     const h = teams.get(m.homeTeamId) ?? blank();
     h.homeN++; h.homeW += w; h.homeFor += hs * w; h.homeAgainst += as * w;
     teams.set(m.homeTeamId, h);
@@ -280,7 +303,10 @@ export function predictMatchV2(
   expectedAway = clamp(expectedAway * (1 - eloFactor), 0.15, 4.5);
 
   const rho = clamp(cfg.rho, -0.15, 0.15);
-  const grid = makeGrid(expectedHome, expectedAway, cfg.maxGoals, rho);
+  const empiricalCovariance = homeAwayProduct / Math.max(totalWeight, 0.001) - leagueHome * leagueAway;
+  const estimatedShared = clamp(empiricalCovariance, 0, Math.min(0.25, expectedHome - 0.05, expectedAway - 0.05));
+  const sharedGoalRate = cfg.estimateSharedGoalRate ? estimatedShared : cfg.sharedGoalRate;
+  const grid = makeGrid(expectedHome, expectedAway, cfg.maxGoals, rho, sharedGoalRate);
   let homeWin = 0, draw = 0, awayWin = 0;
   for (let h = 0; h < grid.length; h++) for (let a = 0; a < grid[h].length; a++) {
     if (h > a) homeWin += grid[h][a];
@@ -312,7 +338,8 @@ export function predictMatchV2(
       leagueHomeGoals: Number(leagueHome.toFixed(3)),
       leagueAwayGoals: Number(leagueAway.toFixed(3)),
       eloDifference: Math.round(eloDifference),
-      lowScoreCorrection: rho
+      lowScoreCorrection: rho,
+      sharedGoalRate: Number(sharedGoalRate.toFixed(4))
     },
     issuedAt,
     warnings
