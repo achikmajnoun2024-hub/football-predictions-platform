@@ -82,6 +82,7 @@ h1{font-size:clamp(27px,5vw,43px);line-height:1.35;margin:10px 0 5px;font-weight
 .no-pick{justify-content:center;text-align:center}
 
 footer{border-top:1px solid #ffffff12;padding:18px 22px;text-align:center;color:#718096;font-size:10px}
+.day-tabs{display:flex;justify-content:center;gap:10px;margin:0 auto 20px;padding:6px;background:#111b2b;border:1px solid var(--line);border-radius:15px;max-width:360px}.day-tab{flex:1;border:0;border-radius:10px;padding:11px 16px;background:transparent;color:#aebbd0;font:800 14px 'Cairo',sans-serif;cursor:pointer;transition:.2s}.day-tab.active{background:var(--lime);color:#101827;box-shadow:0 4px 16px #c8f36c22}.day-panel{min-height:160px}.day-panel[hidden]{display:none}
 @media(max-width:700px){main{padding:20px 13px 45px}.top-inner{padding:0 14px}.connection{left:14px}.hero{padding:22px 19px;border-radius:20px}.hero:after{font-size:80px;left:13px}.grid{gap:10px}.grid>.match{flex-basis:min(84vw,330px)}.heading{align-items:flex-start;flex-direction:column}.date{align-self:flex-start}.match{padding:14px 15px}.crest{width:49px;height:49px}.teams{padding:14px 0 13px}.team-name{font-size:11px}.pick-name{font-size:14px}}
 
 /* Enforce true centered alignment on desktop and mobile */
@@ -153,14 +154,23 @@ function matchGroup(items){
   return '<section class="status-group '+g.key+'"><h4 class="day-head">'+g.label+' <span class="count">'+list.length+' مباراة</span></h4><div class="grid">'+(list.length?list.map(renderMatch).join(''):'<div class="empty">لا توجد مباريات في هذا القسم حالياً</div>')+'</div></section>';
  }).join('');
 }
-function day(label,items){return '<section class="day"><h3 class="day-head">'+label+' <span class="count">'+items.length+' مباراة إجمالاً</span></h3>'+matchGroup(items)+'</section>'}
+function day(label,items,id){return '<section class="day-panel" id="'+id+'"><h3 class="day-head">'+label+' <span class="count">'+items.length+' مباراة إجمالاً</span></h3>'+matchGroup(items)+'</section>'}
+function showDay(which){
+ document.querySelectorAll('.day-tab').forEach(button=>{const active=button.dataset.day===which;button.classList.toggle('active',active);button.setAttribute('aria-pressed',String(active))});
+ document.getElementById('today-panel').hidden=which!=='today';
+ document.getElementById('tomorrow-panel').hidden=which!=='tomorrow';
+}
 async function load(){
  const target=document.getElementById('matches'),badge=document.getElementById('connection');
  try{
   const res=await fetch('/api/matches/today',{cache:'no-store'});const data=await res.json();if(!res.ok)throw new Error(data.error||'تعذر تحميل المباريات');
   badge.innerHTML='<i class="dot"></i><span>البيانات متصلة</span>';
   const all=Array.isArray(data.matches)?data.matches:[];
-  target.innerHTML=day('مباريات اليوم',all.filter(x=>key(x.kickoff_at)===todayKey))+day('مباريات الغد',all.filter(x=>key(x.kickoff_at)===tomorrowKey));
+  const todayMatches=all.filter(x=>key(x.kickoff_at)===todayKey);
+  const tomorrowMatches=all.filter(x=>key(x.kickoff_at)===tomorrowKey);
+  target.innerHTML='<div class="day-tabs" role="tablist" aria-label="اختيار يوم المباريات"><button type="button" class="day-tab active" data-day="today" role="tab" aria-selected="true" aria-pressed="true">اليوم <span class="count">('+todayMatches.length+')</span></button><button type="button" class="day-tab" data-day="tomorrow" role="tab" aria-selected="false" aria-pressed="false">الغد <span class="count">('+tomorrowMatches.length+')</span></button></div>'+day('مباريات اليوم',todayMatches,'today-panel')+day('مباريات الغد',tomorrowMatches,'tomorrow-panel');
+  target.querySelectorAll('.day-tab').forEach(button=>button.addEventListener('click',()=>showDay(button.dataset.day)));
+  showDay('today');
  }catch(e){badge.innerHTML='<span style="color:#ff9a9a">الاتصال غير متاح</span>';target.innerHTML='<div class="empty">'+esc(e.message||'حدث خطأ أثناء تحميل المباريات')+'</div>'}
 }
 load();
