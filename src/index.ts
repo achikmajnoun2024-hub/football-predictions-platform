@@ -19,7 +19,7 @@ const jsonHeaders = {
   "cache-control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300"
 };
 
-const page = \`<!doctype html>
+const page = `<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
@@ -155,7 +155,7 @@ async function loadMatches(){
 loadMatches();
 </script>
 </body>
-</html>\`;
+</html>`;
 
 function addCalendarDays(date: string, amount: number): string {
   const [year, month, day] = date.split("-").map(Number);
