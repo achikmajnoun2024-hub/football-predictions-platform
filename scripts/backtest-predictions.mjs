@@ -14,7 +14,7 @@ execFileSync("npx", [
 ], { cwd: root, stdio: "inherit" });
 await writeFile(resolve(build, "package.json"), '{"type":"commonjs"}');
 const require = createRequire(import.meta.url);
-const { runPredictionComparison } = require(resolve(build, "domain/backtest-comparison.js"));
+const { runPredictionComparison, splitChronologicallyByDay } = require(resolve(build, "domain/backtest-comparison.js"));
 const { predictMatchV2 } = require(resolve(build, "domain/prediction-v2.js"));
 
 function assert(condition, message) {
@@ -65,7 +65,27 @@ const smokeBivariate = predictMatchV2(smokeFixture, smokeHistory, issuedAt, { sh
 assert(smokeBivariate, "bivariate Poisson fixture should produce a prediction");
 assert(Math.abs(smokeBivariate.homeWin + smokeBivariate.draw + smokeBivariate.awayWin - 1) < 2e-6, "bivariate 1X2 probabilities must sum to one");
 assert(Number.isFinite(smokeBivariate.diagnostics.sharedGoalRate), "bivariate shared-goal diagnostic must be finite");
-console.log("Prediction-engine smoke tests passed: probability invariants, bivariate grid, and no-future-data leakage.");
+const splitSamples = [
+  { id: "split-3", kickoffAt: "2025-01-03T23:59:59.999Z" },
+  { id: "split-1a", kickoffAt: "2025-01-01T23:59:59.999Z" },
+  { id: "split-2b", kickoffAt: "2025-01-02T23:59:59.999Z" },
+  { id: "split-1b", kickoffAt: "2025-01-01T23:59:59.999Z" },
+  { id: "split-2a", kickoffAt: "2025-01-02T23:59:59.999Z" }
+];
+const [splitTraining, splitHoldout] = splitChronologicallyByDay(splitSamples, 0.6);
+assert(splitTraining.length + splitHoldout.length === splitSamples.length, "chronological split must retain every sample");
+assert(splitTraining.length > 0 && splitHoldout.length > 0, "chronological split should produce both partitions when dates allow");
+assert(
+  new Date(splitTraining[splitTraining.length - 1].kickoffAt).toISOString().slice(0, 10) <
+  new Date(splitHoldout[0].kickoffAt).toISOString().slice(0, 10),
+  "same-day fixtures must never cross the calibration/holdout boundary"
+);
+const [singleDayTraining, singleDayHoldout] = splitChronologicallyByDay([
+  { id: "same-day-1", kickoffAt: "2025-02-01T10:00:00.000Z" },
+  { id: "same-day-2", kickoffAt: "2025-02-01T20:00:00.000Z" }
+]);
+assert(singleDayTraining.length === 0 && singleDayHoldout.length === 2, "a single UTC date must not be split into train and holdout");
+console.log("Prediction-engine smoke tests passed: probability invariants, bivariate grid, temporal leakage, and day-blocked calibration splits.");
 
 let rows;
 const inputIndex = process.argv.indexOf("--input");
