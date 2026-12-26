@@ -10,4 +10,4 @@ APP_TIMEZONE = "Africa/Algiers"
 APP_ENV = "development"
 
 [triggers]
-crons = ["*/5 * * * *"]
+crons = ["*/30 * * * *"]
