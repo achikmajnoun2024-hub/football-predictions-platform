@@ -3,7 +3,7 @@
 The offline backtest combines three sources:
 
 - `league-history.json`: 1,892 completed English Premier League and Championship matches sourced from the project's Supabase `public.matches` table. The duplicate Premier League portion is excluded from the combined run; Championship history is retained.
-- `openfootball-*.json`: completed results from the English Premier League, German Bundesliga, Spanish La Liga, Italian Serie A and French Ligue 1 for seasons 2022/23 through 2025/26. These files contain 6,958 matches in total and are derived from the OpenFootball `football.json` project, which dedicates its data and schema to the public domain under CC0 1.0.
+- `openfootball-*.json`: completed results from the English Premier League, German Bundesliga, Spanish La Liga, Italian Serie A and French Ligue 1. Only the non-overlapping 2022/23 season (1,826 fixtures) is included; 2023/24 onward is supplied by the 92-league CC BY dataset to avoid duplicate weighting. The files are derived from the OpenFootball `football.json` project, which dedicates its data and schema to the public domain under CC0 1.0.
 
 Source: https://github.com/openfootball/football.json
 
