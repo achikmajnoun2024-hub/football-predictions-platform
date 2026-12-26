@@ -248,8 +248,8 @@ async function getTodaysMatches(env: Env): Promise<Response> {
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // One bounded sync: one football-data request, two SportAPI fixture-list requests,
-    // One bounded sync with a fixed provider and database request budget.
+    // One bounded sync every 30 minutes: one football-data request and three
+    // SportAPI fixture-list requests, staying within the configured monthly API budget.
     ctx.waitUntil(syncTodaysFixtures(env).then(async (result) => {
       console.log("Daily fixtures sync completed", result);
       const experiment = await runExperimentalPredictions(env);
