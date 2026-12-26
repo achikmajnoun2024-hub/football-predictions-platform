@@ -11,6 +11,7 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
   SPORTAPI_API_KEY?: string;
+  TEAM_LOGOS?: R2Bucket;
   HISTORICAL_SYNC_TOKEN?: string;
 }
 
@@ -355,10 +356,28 @@ export default {
     }
     const teamLogoMatch = url.pathname.match(/^\/api\/team-logo\/(\d+)$/);
     if (teamLogoMatch && request.method === "GET") {
+      const teamId = teamLogoMatch[1];
+      const objectKey = `teams/${teamId}`;
+      const imageHeaders = (contentType: string) => ({
+        "content-type": contentType,
+        "cache-control": "public, max-age=31536000, s-maxage=31536000, immutable",
+        "x-content-type-options": "nosniff"
+      });
+
+      // Prefer a permanent R2 copy. Once stored, this team never needs another
+      // SportAPI logo request unless its R2 object is manually removed.
+      if (env.TEAM_LOGOS) {
+        const saved = await env.TEAM_LOGOS.get(objectKey);
+        if (saved) {
+          const contentType = saved.httpMetadata?.contentType || "image/png";
+          return new Response(saved.body, { headers: imageHeaders(contentType) });
+        }
+      }
+
       if (!env.SPORTAPI_API_KEY) {
         return new Response("Team logo provider is not configured.", { status: 503, headers: { "cache-control": "no-store" } });
       }
-      const providerUrl = `https://sportapi.ai/api/teams/${teamLogoMatch[1]}/logo`;
+      const providerUrl = `https://sportapi.ai/api/teams/${teamId}/logo`;
       const upstream = await fetch(providerUrl, {
         headers: { "X-Api-Key": env.SPORTAPI_API_KEY, "Accept": "image/png,image/svg+xml,image/*" },
         cf: { cacheTtl: 86400, cacheEverything: true }
@@ -370,13 +389,13 @@ export default {
       if (!contentType.toLowerCase().startsWith("image/")) {
         return new Response("Invalid team logo response.", { status: 502, headers: { "cache-control": "no-store" } });
       }
-      return new Response(upstream.body, {
-        headers: {
-          "content-type": contentType,
-          "cache-control": "public, max-age=86400, s-maxage=604800, stale-while-revalidate=86400",
-          "x-content-type-options": "nosniff"
-        }
-      });
+      const imageBytes = await upstream.arrayBuffer();
+      if (env.TEAM_LOGOS) {
+        await env.TEAM_LOGOS.put(objectKey, imageBytes, {
+          httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" }
+        });
+      }
+      return new Response(imageBytes, { headers: imageHeaders(contentType) });
     }
     if (url.pathname.startsWith("/api/")) {
       return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: jsonHeaders });
