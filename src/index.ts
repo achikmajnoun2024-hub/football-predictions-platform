@@ -157,7 +157,7 @@ function selectionLabel(v){
  return v||'قيد التحليل';
 }
 const initials=n=>{const a=String(n||'').trim().split(/\s+/).filter(Boolean);return a.length>1?(a[0][0]+a[a.length-1][0]).toUpperCase():(a[0]||'FC').slice(0,2).toUpperCase()};
-function crest(url,name){const letters=initials(name);const hue=[...String(name||'')].reduce((n,c)=>((n*31+c.charCodeAt(0))>>>0),7)%360;const hasImage=Boolean(url);return '<div class="crest '+(hasImage?'has-image':'is-fallback')+'" style="--crest-hue:'+hue+'"><span class="crest-fallback">'+esc(letters)+'</span>'+(hasImage?'<img src="'+esc(url)+'" alt="شعار '+esc(name)+'" loading="lazy" onerror="this.remove();this.parentElement.classList.remove(\'has-image\');this.parentElement.classList.add(\'is-fallback\')">':'')+'</div>'}
+function crest(url,name){const letters=initials(name);const hue=[...String(name||'')].reduce((n,c)=>((n*31+c.charCodeAt(0))>>>0),7)%360;const hasImage=Boolean(url);return '<div class="crest '+(hasImage?'has-image':'is-fallback')+'" style="--crest-hue:'+hue+'"><span class="crest-fallback">'+esc(letters)+'</span>'+(hasImage?'<img src="'+esc(url)+'" alt="شعار '+esc(name)+'" loading="lazy" onerror="this.remove();this.parentElement.classList.remove(&quot;has-image&quot;);this.parentElement.classList.add(&quot;is-fallback&quot;)">':'')+'</div>'}
 function renderMatch(m){
  const p=Array.isArray(m.predictions)?m.predictions[0]:m.predictions;
  const home=m.home_team?.name||'الفريق المضيف',away=m.away_team?.name||'الفريق الضيف';
