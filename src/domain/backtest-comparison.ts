@@ -25,6 +25,7 @@ export interface PredictionComparisonResult {
   common: { fixtures: number; v1: Metrics | null; v2: Metrics | null };
   commonByMarket: Array<{ market: PredictionMarket; v1: Metrics | null; v2: Metrics | null }>;
   calibrationHoldoutByMarket: Array<{ market: PredictionMarket; trainingSamples: number; holdoutSamples: number; v1Raw: Metrics | null; v2Raw: Metrics | null; v2PlattCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
+  v2SelectionHoldout: Array<{ market: PredictionMarket; selection: string; trainingSamples: number; holdoutSamples: number; raw: Metrics | null; calibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
   v2OneXTwo: { predictions: number; accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
 }
 
@@ -105,6 +106,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const commonV1: BinarySample[] = [];
   const commonV2: BinarySample[] = [];
   const oneXTwo: Array<{ p: [number,number,number]; actual: number }> = [];
+  const v2SelectionSamples = new Map<string, BinarySample[]>();
 
   for (const fixture of finished) {
     const target = {
@@ -121,6 +123,19 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       v1Samples.push({ ...sample, kickoffAt: fixture.kickoffAt });
     }
     if (v2) {
+      for (const candidate of v2.predictions) {
+        if (!V1_MARKETS.has(candidate.market as PredictionMarket)) continue;
+        const market = candidate.market as PredictionMarket;
+        const key = market + ":" + candidate.selection;
+        const samples = v2SelectionSamples.get(key) ?? [];
+        samples.push({
+          probability: candidate.probability,
+          won: outcome(candidate, fixture.homeScore!, fixture.awayScore!),
+          market,
+          kickoffAt: fixture.kickoffAt
+        });
+        v2SelectionSamples.set(key, samples);
+      }
       const probs: [number,number,number] = [v2.homeWin, v2.draw, v2.awayWin];
       const actual = fixture.homeScore! > fixture.awayScore! ? 0 : fixture.homeScore === fixture.awayScore ? 1 : 2;
       oneXTwo.push({ p: probs, actual });
@@ -161,6 +176,22 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const acc = n ? oneXTwo.filter(x => x.p.indexOf(Math.max(...x.p)) === x.actual).length / n : null;
   const first = finished[0]?.kickoffAt ?? null;
   const last = finished[finished.length - 1]?.kickoffAt ?? null;
+  const v2SelectionHoldout = [...v2SelectionSamples.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, samples]) => {
+    const split = Math.floor(samples.length * 0.7);
+    const training = samples.slice(0, split), holdout = samples.slice(split);
+    const calibration = fitPlatt(training);
+    return {
+      market: samples[0].market,
+      selection: key.slice(key.indexOf(":") + 1),
+      trainingSamples: training.length,
+      holdoutSamples: holdout.length,
+      raw: metrics(holdout),
+      calibrated: calibration
+        ? metrics(holdout.map(sample => ({ ...sample, probability: applyPlatt(sample.probability, calibration) })))
+        : null,
+      calibration
+    };
+  });
   const calibrationHoldoutByMarket = [...new Set(commonV1.map(x => x.market))].sort().map(market => {
     const paired = commonV1.map((v1, index) => ({ v1, v2: commonV2[index] })).filter(pair => pair.v1.market === market && pair.v2.market === market);
     const split = Math.floor(paired.length * 0.7), training = paired.slice(0, split), holdout = paired.slice(split);
@@ -184,6 +215,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
       v2: metrics(commonV2.filter(x => x.market === market))
     })),
     calibrationHoldoutByMarket,
+    v2SelectionHoldout,
     v2OneXTwo: { predictions: n, accuracy: acc, multiclassBrier: x2, logLoss: ll }
   };
 }
