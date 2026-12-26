@@ -58,7 +58,7 @@ export interface PredictionComparisonResult {
   commonByMarket: Array<{ market: PredictionMarket; v1: Metrics | null; v2: Metrics | null }>;
   calibrationHoldoutByMarket: Array<{ market: PredictionMarket; trainingSamples: number; holdoutSamples: number; v1Raw: Metrics | null; v2Raw: Metrics | null; v2PlattCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
   v2SelectionHoldout: Array<{ market: PredictionMarket; selection: string; trainingSamples: number; holdoutSamples: number; raw: Metrics | null; calibrated: Metrics | null; engineCalibrated: Metrics | null; calibration: { intercept: number; slope: number } | null }>;
-  v2OneXTwoHoldout: { trainingSamples: number; holdoutSamples: number; temperature: number | null; raw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; calibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null; vectorCalibration: { slope: number; biases: [number, number, number] } | null; vectorScaled: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null };
+  v2OneXTwoHoldout: { trainingSamples: number; holdoutSamples: number; temperature: number | null; raw: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; engineCalibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; calibrated: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null; vectorCalibration: { slope: number; biases: [number, number, number] } | null; vectorScaled: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null } | null };
   v2OneXTwo: { predictions: number; accuracy: number | null; multiclassBrier: number | null; logLoss: number | null };
   parameterSensitivity: Array<{ competitionId: string; variant: string; trainingSamples: number; holdoutSamples: number; training: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; holdout: { accuracy: number | null; multiclassBrier: number | null; logLoss: number | null }; homeGoalsMae: number | null; awayGoalsMae: number | null }>;
   byCompetition: Array<{
@@ -242,7 +242,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
   const v2Samples: BinarySample[] = [];
   const commonV1: BinarySample[] = [];
   const commonV2: BinarySample[] = [];
-  const oneXTwo: Array<{ p: [number,number,number]; actual: number; kickoffAt: string; competitionId: string }> = [];
+  const oneXTwo: Array<{ p: [number,number,number]; engineCalibratedP: [number,number,number]; actual: number; kickoffAt: string; competitionId: string }> = [];
   const goalSamples = new Map<string, Array<{ expectedHome: number; expectedAway: number; actualHome: number; actualAway: number; kickoffAt: string }>>();
   const competitionFixtures = new Map<string, number>();
   const parameterSamples = new Map<string, Map<string, Array<{ p: [number,number,number]; actual: number; expectedHome: number; expectedAway: number; actualHome: number; actualAway: number; kickoffAt: string }>>>();
@@ -324,7 +324,13 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
         byVariant.set(variant.key, rows);
         parameterSamples.set(fixture.competitionId, byVariant);
       }
-      oneXTwo.push({ p: probs, actual, kickoffAt: fixture.kickoffAt, competitionId: fixture.competitionId });
+      oneXTwo.push({
+        p: probs,
+        engineCalibratedP: [v2.calibrated1X2.homeWin, v2.calibrated1X2.draw, v2.calibrated1X2.awayWin],
+        actual,
+        kickoffAt: fixture.kickoffAt,
+        competitionId: fixture.competitionId
+      });
       const goals = goalSamples.get(fixture.competitionId) ?? [];
       goals.push({
         expectedHome: v2.expectedHomeGoals,
@@ -386,6 +392,7 @@ export function runPredictionComparison(source: HistoricalResult[]): PredictionC
     holdoutSamples: oneXTwoHoldout.length,
     temperature: bestTemperature,
     raw: multiclassMetrics(oneXTwoHoldout),
+    engineCalibrated: multiclassMetrics(oneXTwoHoldout.map(sample => ({ p: sample.engineCalibratedP, actual: sample.actual }))),
     calibrated: bestTemperature === null ? null : multiclassMetrics(oneXTwoHoldout, bestTemperature),
     vectorCalibration,
     vectorScaled: vectorCalibration ? multiclassMetrics(oneXTwoHoldout, 1, vectorCalibration) : null
