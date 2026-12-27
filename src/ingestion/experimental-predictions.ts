@@ -9,11 +9,6 @@ export interface ExperimentalPredictionEnv {
   SUPABASE_SERVICE_ROLE_KEY?: string;
 }
 
-type MatchRow = HistoricalResult & {
-  competitionId: string;
-  homeTeamId: string;
-  awayTeamId: string;
-};
 
 type UpcomingRow = UpcomingFixture & { status: string };
 
