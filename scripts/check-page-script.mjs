@@ -45,6 +45,12 @@ if (!publicMatchQuery.includes("predictions:predictions(") ||
     publicMatchQuery.includes("experimental_predictions")) {
   throw new Error("The public API must not expose private experimental predictions.");
 }
+const matchesRouteStart = source.indexOf('if (url.pathname === "/api/matches/today"');
+const matchesRouteEnd = source.indexOf('const teamLogoMatch', matchesRouteStart);
+const matchesRoute = source.slice(matchesRouteStart, matchesRouteEnd);
+if (matchesRouteStart < 0 || !matchesRoute.includes("if (url.search)")) {
+  throw new Error("Public matches API must reject query-string cache bypasses.");
+}
 
 if (!syncSource.includes("const teamsWithoutCrest = teamRows") ||
     !syncSource.includes('Prefer: "resolution=ignore-duplicates,return=minimal"') ||
