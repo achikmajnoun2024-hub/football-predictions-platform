@@ -96,7 +96,6 @@ export async function runExperimentalPredictions(
     order: "kickoff_at.asc",
     limit: "200"
   });
-  fixtureQuery.set("kickoff_at", `gte.${issuedAt}`);
   fixtureQuery.set("and", `(kickoff_at.lt.${horizon})`);
   const fixturesRaw = await readRows<{
     id: string; competition_id: string; home_team_id: string; away_team_id: string;
@@ -142,13 +141,13 @@ export async function runExperimentalPredictions(
     const pendingIds = pendingFixtures.map((fixture) => fixture.id);
     const pendingIdFilter = `in.(${pendingIds.join(",")})`;
     const snapshotQuery = new URLSearchParams({
-      select: "id,match_id,captured_at",
+      select: "id,match_id",
       match_id: pendingIdFilter,
       provider: "eq.football-data",
       order: "captured_at.desc",
       limit: "500"
     });
-    const snapshots = await readRows<{ id: string; match_id: string; captured_at: string }>(
+    const snapshots = await readRows<{ id: string; match_id: string }>(
       env, `data_snapshots?${snapshotQuery.toString()}`
     );
     const latestSnapshot = new Map<string, string>();
