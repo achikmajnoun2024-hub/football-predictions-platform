@@ -240,23 +240,10 @@ function algeriaDayRange(now = new Date()): { start: string; end: string } {
   };
 }
 
-async function getTodaysMatches(env: Env, ctx: ExecutionContext): Promise<Response> {
+async function getTodaysMatches(env: Env): Promise<Response> {
   const now = new Date();
   const today = algeriaDateKey(now);
   const tomorrow = addCalendarDays(today, 1);
-  // Cache once per Algeria-local calendar day. This keeps public traffic from
-  // multiplying identical Supabase reads while naturally rotating at midnight.
-  const cacheKey = new Request(
-    `https://football-predictions-platform-cache.internal/api/matches/today?date=${today}`
-  );
-  const cache = caches.default;
-  try {
-    const cached = await cache.match(cacheKey);
-    if (cached) return cached;
-  } catch (error) {
-    console.warn("Public match cache read failed; using Supabase directly.", error);
-  }
-
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return new Response(JSON.stringify({
       error: "Supabase connection is not configured on the Worker yet."
@@ -310,11 +297,6 @@ async function getTodaysMatches(env: Env, ctx: ExecutionContext): Promise<Respon
     }
   });
 
-  // Populate the cache after sending the fresh response so cache writes do
-  // not add latency to visitors. A cache outage never breaks the page.
-  ctx.waitUntil(cache.put(cacheKey, response.clone()).catch((error) => {
-    console.warn("Public match cache write failed; returning fresh data.", error);
-  }));
   return response;
 }
 
@@ -334,7 +316,7 @@ export default {
       });
     }));
   },
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") {
       return new Response(JSON.stringify({
@@ -378,7 +360,7 @@ export default {
       }
     }
     if (url.pathname === "/api/matches/today" && request.method === "GET") {
-      return getTodaysMatches(env, ctx);
+      return getTodaysMatches(env);
     }
     const teamLogoMatch = url.pathname.match(/^\/api\/team-logo\/(\d+)$/);
     if (teamLogoMatch && request.method === "GET") {
@@ -421,7 +403,7 @@ export default {
     return new Response(page, {
       headers: {
         "content-type": "text/html; charset=utf-8",
-        "cache-control": "no-store",
+        "cache-control": "public, max-age=60, s-maxage=300",
         "x-content-type-options": "nosniff",
         "referrer-policy": "strict-origin-when-cross-origin",
         "permissions-policy": "camera=(), microphone=(), geolocation=()"
