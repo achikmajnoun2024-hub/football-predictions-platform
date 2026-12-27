@@ -272,7 +272,6 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   endpoint.searchParams.set("and", `(kickoff_at.gte.${start},kickoff_at.lt.${end})`);
   endpoint.searchParams.set("order", "kickoff_at.asc");
   endpoint.searchParams.set("limit", "200");
-  endpoint.searchParams.set("experimental_predictions.experiment_key", "eq.2026-27-poisson-v1");
 
   const upstream = await fetch(endpoint.toString(), {
     headers: {
