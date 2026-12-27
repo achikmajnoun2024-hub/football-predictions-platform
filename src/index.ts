@@ -383,6 +383,14 @@ export default {
       }
     }
     if (url.pathname === "/api/matches/today" && request.method === "GET") {
+      // This endpoint has no query options. Reject arbitrary query strings so
+      // visitors cannot create unique cache keys and force repeated DB reads.
+      if (url.search) {
+        return new Response(JSON.stringify({ error: "Unsupported query parameters." }), {
+          status: 400,
+          headers: noStoreJsonHeaders
+        });
+      }
       return getTodaysMatches(env);
     }
     const teamLogoMatch = url.pathname.match(/^\/api\/team-logo\/(\d+)$/);
