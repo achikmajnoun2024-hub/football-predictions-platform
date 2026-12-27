@@ -26,7 +26,7 @@ const target = {
   competitionId: "test-league",
   homeTeamId: "team-a",
   awayTeamId: "team-b",
-  kickoffAt: new Date(start + 80 * 86_400_000 + 12 * 60 * 60 * 1000).toISOString()
+  kickoffAt: new Date(start + 79 * 86_400_000 + 12 * 60 * 60 * 1000).toISOString()
 };
 
 const prediction = predictWithPoisson(target, history);
