@@ -148,7 +148,7 @@ const fmtTime=v=>new Intl.DateTimeFormat('ar-DZ',{hour:'2-digit',minute:'2-digit
 const key=v=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Africa/Algiers'}).format(new Date(v));
 const now=new Date(),tomorrow=new Date(now.getTime()+86400000),todayKey=key(now),tomorrowKey=key(tomorrow);
 document.getElementById('dates').textContent=fmtDate.format(now)+' — '+fmtDate.format(tomorrow);
-const statuses={scheduled:'لم تبدأ',timed:'لم تبدأ',live:'مباشرة',in_progress:'مباشرة',finished:'انتهت',postponed:'مؤجلة',cancelled:'أُلغيت'};
+const statuses={scheduled:'لم تبدأ',timed:'لم تبدأ',live:'مباشرة',in_progress:'مباشرة',finished:'انتهت',postponed:'مؤجلة',suspended:'متوقفة',cancelled:'أُلغيت'};
 const markets={OVER_UNDER:'الأهداف',BTTS:'تسجيل الفريقين',DOUBLE_CHANCE:'فرصة مزدوجة','1X2':'الفائز بالمباراة',CLEAN_SHEET:'شباك نظيفة'};
 function selectionLabel(v){
  const map={HOME_WIN:'فوز صاحب الأرض',DRAW:'تعادل',AWAY_WIN:'فوز الضيف',HOME_OR_DRAW:'صاحب الأرض أو تعادل',DRAW_OR_AWAY:'الضيف أو تعادل',EITHER_TEAM_WIN:'فوز أحد الفريقين',YES:'نعم',NO:'لا',HOME_TEAM:'صاحب الأرض',AWAY_TEAM:'الفريق الضيف'};
@@ -182,7 +182,7 @@ function matchGroup(items){
  const groups=[
   {key:'live',label:'🔴 المباريات المباشرة',test:m=>['live','in_progress','in-play','paused','1h','2h','ht'].includes(String(m.status||'').toLowerCase())},
   {key:'upcoming',label:'🕒 المباريات القادمة',test:m=>['scheduled','timed'].includes(String(m.status||'').toLowerCase())},
-  {key:'postponed',label:'⏸ المباريات المؤجلة',test:m=>['postponed'].includes(String(m.status||'').toLowerCase())},
+  {key:'postponed',label:'⏸ المباريات المؤجلة أو المتوقفة',test:m=>['postponed','suspended'].includes(String(m.status||'').toLowerCase())},
   {key:'finished',label:'✓ المباريات المنتهية',test:m=>['finished','ft','awarded','after_extra_time','after_penalties'].includes(String(m.status||'').toLowerCase())}
  ];
  const nowMs=Date.now();
