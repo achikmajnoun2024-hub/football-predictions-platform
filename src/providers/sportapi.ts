@@ -23,6 +23,7 @@ function normalizeStatus(value = ""): ProviderFixture["status"] {
   if (["live", "1h", "2h", "ht", "in play"].includes(status)) return "live";
   if (["ft", "aet", "pens", "finished"].includes(status)) return "finished";
   if (status.includes("postpon")) return "postponed";
+  if (status.includes("suspend")) return "suspended";
   if (status.includes("cancel")) return "cancelled";
   return "unknown";
 }
