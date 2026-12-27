@@ -374,28 +374,20 @@ export default {
         }
       }
 
-      if (!env.SPORTAPI_API_KEY) {
-        return new Response("Team logo provider is not configured.", { status: 503, headers: { "cache-control": "no-store" } });
-      }
-      const providerUrl = `https://sportapi.ai/api/teams/${teamId}/logo`;
-      const upstream = await fetch(providerUrl, {
-        headers: { "X-Api-Key": env.SPORTAPI_API_KEY, "Accept": "image/png,image/svg+xml,image/*" },
-        cf: { cacheTtl: 86400, cacheEverything: true }
-      });
-      if (!upstream.ok) {
-        return new Response("Team logo is not available.", { status: upstream.status === 404 ? 404 : 502, headers: { "cache-control": "public, max-age=300" } });
-      }
-      const contentType = upstream.headers.get("content-type") || "image/png";
-      if (!contentType.toLowerCase().startsWith("image/")) {
-        return new Response("Invalid team logo response.", { status: 502, headers: { "cache-control": "no-store" } });
-      }
-      const imageBytes = await upstream.arrayBuffer();
-      if (env.TEAM_LOGOS) {
-        await env.TEAM_LOGOS.put(objectKey, imageBytes, {
-          httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" }
+      // Public image requests must never consume the paid SportAPI quota.
+      // Logos are served only from our durable R2 cache. A cache miss falls
+      // back to the initials rendered by the page; controlled ingestion is
+      // responsible for discovering and storing logos outside visitor traffic.
+      if (!env.TEAM_LOGOS) {
+        return new Response("Team logo cache is not configured.", {
+          status: 503,
+          headers: { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" }
         });
       }
-      return new Response(imageBytes, { headers: imageHeaders(contentType) });
+      return new Response("Team logo is not cached.", {
+        status: 404,
+        headers: { "cache-control": "public, max-age=300", "x-content-type-options": "nosniff" }
+      });
     }
     if (url.pathname.startsWith("/api/")) {
       return new Response(JSON.stringify({ error: "Not found" }), { status: 404, headers: jsonHeaders });
