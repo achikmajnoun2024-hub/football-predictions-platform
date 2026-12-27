@@ -65,6 +65,9 @@ const historicalSource = readFileSync(
 if (!historicalSource.includes('await upsertRows(env, "teams", teams, "ignore-duplicates")')) {
   throw new Error("Historical imports must not overwrite existing team crest URLs.");
 }
+if (!historicalSource.includes('["FINISHED", "AWARDED"].includes(m.status ?? "")')) {
+  throw new Error("Historical imports must accept scored awarded results as completed fixtures.");
+}
 
 if (!providerSource.includes('status === "CANCELED"')) {
   throw new Error("football-data canceled status must be normalized.");
