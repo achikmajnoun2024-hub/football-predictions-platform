@@ -330,9 +330,10 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   const primaryResult = await fetchFootballDataFixturesForDates(targetDates, env.FOOTBALL_DATA_API_KEY);
   const primaryFixtures = primaryResult.fixtures;
 
-  // SportAPI is called only for fixture lists. No per-match H2H/profile/detail fan-out.
-  // Three provider-calendar dates are queried to cover CET/CEST vs Algeria day boundaries.
-  // At a 30-minute cron this is 144 requests/day, below the documented free-tier limits.
+  // SportAPI fixture-list calls are bounded to three calendar dates per cycle.
+  // A separate logo enrichment step below can add at most one team-profile call.
+  // At a 30-minute cron the combined SportAPI ceiling is 192 requests/day while
+  // logo backfill is active; no per-match H2H/events/lineup/statistics fan-out occurs.
   let sportApiFixtures: ProviderFixture[] = [];
   let sportApiRequests = 0;
   if (env.SPORTAPI_API_KEY) {
@@ -401,7 +402,14 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
       });
     }
   }
-  const teams = [...teamMap.values()].map((team) => ({ ...team, country: null }));
+  const teams = [...teamMap.values()].map((team) => ({
+    id: team.id,
+    name: team.name,
+    country: null,
+    // Omit crest_url when the provider has no value so an upsert cannot erase
+    // a previously stored crest for a team seen in an earlier sync.
+    ...(team.crest_url ? { crest_url: team.crest_url } : {})
+  }));
 
   const matches = allFixtures.map((fixture) => ({
     id: `${fixture.provider}:${fixture.providerMatchId}`,
