@@ -162,7 +162,7 @@ function crest(url,name,teamId){const letters=initials(name);const hue=[...Strin
 function renderMatch(m){
  const p=Array.isArray(m.predictions)?m.predictions[0]:m.predictions;
  const home=m.home_team?.name||'الفريق المضيف',away=m.away_team?.name||'الفريق الضيف';
- const done=m.home_score!==null&&m.away_score!==null;
+ const done=m.home_score!=null&&m.away_score!=null;
  const center=done?'<strong>'+esc(m.home_score)+' – '+esc(m.away_score)+'</strong><small>النتيجة النهائية</small>':'<strong>'+esc(fmtTime(m.kickoff_at))+'</strong><small>توقيت الجزائر</small>';
  const o=String(p?.outcome||''),oText={won:'✓ توقع صحيح',lost:'✕ توقع غير صحيح',void:'توقع ملغى'}[o]||'بانتظار النتيجة';
  const pick=p?'<div class="pick"><div class="pick-info"><div class="pick-caption">التوقع الإحصائي</div><div class="pick-name">'+esc(selectionLabel(p.selection))+'</div><div class="pick-market">'+esc(markets[p.market]||'توقع المباراة')+'</div><div class="result '+(o==='won'?'won':o==='lost'?'lost':o==='void'?'void':'')+'">'+oText+'</div></div><div class="confidence"><b>'+Math.round(Number(p.probability)*100)+'٪</b><span>مستوى الثقة: '+esc(({low:'منخفض',medium:'متوسط',high:'مرتفع'})[p.confidence]||'غير محدد')+'</span></div></div>':'<div class="no-pick"><i></i>لا تتوفر بيانات كافية لإصدار توقع حالياً</div>';
@@ -242,10 +242,25 @@ function algeriaDayRange(now = new Date()): { start: string; end: string } {
 }
 
 async function getTodaysMatches(env: Env): Promise<Response> {
+  const today = algeriaDateKey();
+  const tomorrow = addCalendarDays(today, 1);
+  // Cache once per Algeria-local calendar day. This keeps public traffic from
+  // multiplying identical Supabase reads while naturally rotating at midnight.
+  const cacheKey = new Request(
+    `https://football-predictions-platform-cache.internal/api/matches/today?date=${today}`
+  );
+  const cache = caches.default;
+  try {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+  } catch (error) {
+    console.warn("Public match cache read failed; using Supabase directly.", error);
+  }
+
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return new Response(JSON.stringify({
       error: "Supabase connection is not configured on the Worker yet."
-    }), { status: 503, headers: jsonHeaders });
+    }), { status: 503, headers: noStoreJsonHeaders });
   }
 
   const { start, end } = algeriaDayRange();
@@ -268,29 +283,41 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   });
 
   if (!upstream.ok) {
-    const detail = await upstream.text();
+    // Keep upstream diagnostics in Worker logs; never expose database internals
+    // or provider response bodies to anonymous website visitors.
+    console.error("Supabase public match read failed.", { status: upstream.status });
     return new Response(JSON.stringify({
-      error: "Supabase Data API request failed.",
-      status: upstream.status,
-      detail: detail.slice(0, 500)
-    }), { status: 502, headers: jsonHeaders });
+      error: "تعذر تحميل المباريات حالياً. يرجى المحاولة بعد قليل."
+    }), { status: 502, headers: noStoreJsonHeaders });
   }
 
   const received = await upstream.json() as Array<{ kickoff_at?: string }>;
-  const today = algeriaDateKey();
-  const tomorrow = addCalendarDays(today, 1);
   // Defensively enforce the Algeria calendar window even if an upstream/cache layer returns stale rows.
   const matches = Array.isArray(received) ? received.filter((match) => {
     if (!match.kickoff_at) return false;
     const day = algeriaDateKey(new Date(match.kickoff_at));
     return day === today || day === tomorrow;
   }) : [];
-  return new Response(JSON.stringify({
+  const response = new Response(JSON.stringify({
     date: today,
     tomorrow,
     timezone: "Africa/Algiers",
     matches
-  }), { headers: noStoreJsonHeaders });
+  }), {
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
+      "x-content-type-options": "nosniff"
+    }
+  });
+
+  // Cache API is an optimization only: a cache outage must not break the page.
+  try {
+    await cache.put(cacheKey, response.clone());
+  } catch (error) {
+    console.warn("Public match cache write failed; returning fresh data.", error);
+  }
+  return response;
 }
 
 export default {
@@ -395,7 +422,10 @@ export default {
     return new Response(page, {
       headers: {
         "content-type": "text/html; charset=utf-8",
-        "cache-control": "no-store"
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()"
       }
     });
   }
