@@ -28,4 +28,13 @@ if (!match[1].includes("this.parentElement.classList.add(&quot;is-fallback&quot;
   throw new Error("The team-crest initials fallback is missing.");
 }
 
+const publicMatchQuery = source.slice(
+  source.indexOf('endpoint.searchParams.set(\n    "select"'),
+  source.indexOf('const upstream = await fetch(endpoint.toString()')
+);
+if (!publicMatchQuery.includes("predictions:predictions(") ||
+    publicMatchQuery.includes("experimental_predictions")) {
+  throw new Error("The public API must not expose private experimental predictions.");
+}
+
 console.log("Page JavaScript syntax and public-route safeguards: OK");
