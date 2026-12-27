@@ -50,109 +50,22 @@ async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<voi
   }
 }
 
-type TeamLogoBackfillResult = { checked: boolean; found: boolean };
-
-async function backfillOneTeamLogo(env: SyncEnv): Promise<TeamLogoBackfillResult> {
-  if (!env.SPORTAPI_API_KEY) return { checked: false, found: false };
-
-  const teamsResponse = await supabaseFetch(
-    env,
-    "teams?select=id,name&crest_url=is.null&id=like.sportapi%3A*&order=name.asc&limit=1000"
-  );
-  if (!teamsResponse.ok) throw new Error("Could not read teams for logo backfill.");
-  const teams = await teamsResponse.json() as Array<{ id: string; name: string }>;
-  if (!teams.length) return { checked: false, found: false };
-
-  const checkedResponse = await supabaseFetch(env, "team_logo_backfill?select=team_id&limit=1000");
-  if (!checkedResponse.ok) throw new Error("Could not read team logo backfill progress.");
-  const checkedRows = await checkedResponse.json() as Array<{ team_id: string }>;
-  const checkedIds = new Set(checkedRows.map((row) => row.team_id));
-  const candidate = teams.find((team) => !checkedIds.has(team.id));
-  if (!candidate) return { checked: false, found: false };
-
-  const providerTeamId = candidate.id.slice("sportapi:".length);
-  if (!/^\d+$/.test(providerTeamId)) return { checked: false, found: false };
-
-  // One profile lookup per sync cycle. This is deliberately separate from
-  // fixture polling and capped at one team to protect the provider quota.
-  const profileResponse = await fetch(
-    `https://sportapi.ai/api/teams/${encodeURIComponent(providerTeamId)}`,
-    { headers: { "X-Api-Key": env.SPORTAPI_API_KEY, "Accept": "application/json" } }
-  );
-  if (!profileResponse.ok) {
-    if (profileResponse.status === 404) {
-      const missingResponse = await supabaseFetch(env, "team_logo_backfill?on_conflict=team_id", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Prefer: "resolution=merge-duplicates,return=minimal"
-        },
-        body: JSON.stringify({
-          team_id: candidate.id,
-          status: "no_logo",
-          logo_file: null,
-          checked_at: new Date().toISOString()
-        })
-      });
-      if (!missingResponse.ok) throw new Error("Could not save missing team profile status.");
-      return { checked: true, found: false };
-    }
-    // Do not mark transient failures as completed; the next scheduled cycle can retry.
-    throw new Error(`SportAPI team profile lookup failed (${profileResponse.status}).`);
-  }
-
-  const body = await profileResponse.json() as {
-    success?: boolean;
-    team?: { logo_file?: string | null };
-  };
-  if (body.success !== true || !body.team) {
-    throw new Error("SportAPI returned an unexpected team profile response.");
-  }
-
-  const logoMatch = String(body.team.logo_file ?? "").match(/^espn-(\d+)\.png$/i);
-  let crestUrl: string | null = null;
-  if (logoMatch) {
-    const candidateUrl = `https://a.espncdn.com/i/teamlogos/soccer/500/${logoMatch[1]}.png`;
-    const imageResponse = await fetch(candidateUrl, { method: "HEAD" });
-    const contentType = imageResponse.headers.get("content-type") ?? "";
-    if (imageResponse.ok && contentType.toLowerCase().startsWith("image/")) {
-      crestUrl = candidateUrl;
-    }
-  }
-
-  if (crestUrl) {
-    const updateResponse = await supabaseFetch(
-      env,
-      `teams?id=eq.${encodeURIComponent(candidate.id)}&crest_url=is.null`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", Prefer: "return=minimal" },
-        body: JSON.stringify({ crest_url: crestUrl })
-      }
-    );
-    if (!updateResponse.ok) {
-      throw new Error("Could not save the team crest URL.");
-    }
-  }
-
-  const progressResponse = await supabaseFetch(env, "team_logo_backfill?on_conflict=team_id", {
+async function insertMissing(env: SyncEnv, table: string, rows: unknown[]): Promise<void> {
+  if (!rows.length) return;
+  const response = await supabaseFetch(env, `${table}?on_conflict=id`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates,return=minimal"
+      // Insert only. Merge-upserting a row without crest_url can clear a
+      // previously stored crest when PostgREST fills omitted columns.
+      Prefer: "resolution=ignore-duplicates,return=minimal"
     },
-    body: JSON.stringify({
-      team_id: candidate.id,
-      status: crestUrl ? "found" : "no_logo",
-      logo_file: body.team.logo_file ?? null,
-      checked_at: new Date().toISOString()
-    })
+    body: JSON.stringify(rows)
   });
-  if (!progressResponse.ok) {
-    throw new Error("Could not save team logo backfill progress.");
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Supabase insert ${table} failed (${response.status}): ${detail.slice(0, 300)}`);
   }
-
-  return { checked: true, found: Boolean(crestUrl) };
 }
 
 async function sha256(value: string): Promise<string> {
@@ -309,8 +222,6 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   saved: number;
   sportApiMatchedFixtures: number;
   sportApiUnmatchedFixtures: number;
-  teamLogoChecked: number;
-  teamLogoFound: number;
   snapshotsInserted: number;
   snapshotsUnchanged: number;
 }> {
@@ -330,9 +241,9 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   const primaryResult = await fetchFootballDataFixturesForDates(targetDates, env.FOOTBALL_DATA_API_KEY);
   const primaryFixtures = primaryResult.fixtures;
 
-  // SportAPI is called only for fixture lists. No per-match H2H/profile/detail fan-out.
-  // Three provider-calendar dates are queried to cover CET/CEST vs Algeria day boundaries.
-  // At a 30-minute cron this is 144 requests/day, below the documented free-tier limits.
+  // SportAPI is used only for three bounded fixture-list dates per cycle.
+  // Team-profile and per-match detail requests are disabled, capping this at
+  // 144 SportAPI requests/day with the current 30-minute schedule.
   let sportApiFixtures: ProviderFixture[] = [];
   let sportApiRequests = 0;
   if (env.SPORTAPI_API_KEY) {
@@ -366,9 +277,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     return [id, {
       id,
       name: fixture.competitionName,
-      country: fixture.country ?? null,
-      tier: 3,
-      active: true
+      country: fixture.country ?? null
     }];
   })).values()];
 
@@ -401,7 +310,20 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
       });
     }
   }
-  const teams = [...teamMap.values()].map((team) => ({ ...team, country: null }));
+  const teamRows = [...teamMap.values()];
+  // Rows without a crest are insert-only. PostgREST merge-duplicates may
+  // replace omitted columns with null, which would erase an existing crest.
+  const teamsWithoutCrest = teamRows
+    .filter((team) => !team.crest_url)
+    .map((team) => ({ id: team.id, name: team.name, country: null }));
+  const teamsWithCrest = teamRows
+    .filter((team) => Boolean(team.crest_url))
+    .map((team) => ({
+      id: team.id,
+      name: team.name,
+      country: null,
+      crest_url: team.crest_url!
+    }));
 
   const matches = allFixtures.map((fixture) => ({
     id: `${fixture.provider}:${fixture.providerMatchId}`,
@@ -416,19 +338,10 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   }));
 
   // Stable order: parent rows first, then matches, then immutable source snapshots.
-  await upsert(env, "competitions", competitions);
-  await upsert(env, "teams", teams);
+  await insertMissing(env, "competitions", competitions);
+  await insertMissing(env, "teams", teamsWithoutCrest);
+  await upsert(env, "teams", teamsWithCrest);
   await upsert(env, "matches", matches);
-
-  let teamLogoBackfill: TeamLogoBackfillResult = { checked: false, found: false };
-  try {
-    teamLogoBackfill = await backfillOneTeamLogo(env);
-  } catch (error) {
-    // Logo enrichment must never interrupt fixture sync, snapshots, or predictions.
-    console.error("Team logo backfill failed; the next cycle can retry.", {
-      message: error instanceof Error ? error.message : String(error)
-    });
-  }
 
   const snapshots: SnapshotRow[] = [];
   for (const fixture of primaryFixtures) {
@@ -480,8 +393,6 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     saved: matches.length,
     sportApiMatchedFixtures,
     sportApiUnmatchedFixtures: Math.max(0, sportApiFixtures.length - sportApiMatchedFixtures),
-    teamLogoChecked: teamLogoBackfill.checked ? 1 : 0,
-    teamLogoFound: teamLogoBackfill.found ? 1 : 0,
     snapshotsInserted,
     snapshotsUnchanged: snapshots.length - snapshotsInserted
   };

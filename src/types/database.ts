@@ -78,6 +78,88 @@ export type Database = {
           },
         ]
       }
+      experimental_predictions: {
+        Row: {
+          away_team_matches: number
+          confidence: string
+          created_at: string
+          expected_away_goals: number
+          expected_home_goals: number
+          experiment_key: string
+          explanation: NonNullable<Json>
+          home_team_matches: number
+          id: string
+          issued_at: string
+          market: string
+          match_id: string
+          model_version: string
+          outcome: string | null
+          probability: number
+          selection: string
+          settled_at: string | null
+          source_snapshot_id: string
+          training_matches: number
+        }
+        ComputedFields: never
+        Insert: {
+          away_team_matches: number
+          confidence: string
+          created_at?: string
+          expected_away_goals: number
+          expected_home_goals: number
+          experiment_key: string
+          explanation?: NonNullable<Json>
+          home_team_matches: number
+          id?: string
+          issued_at: string
+          market: string
+          match_id: string
+          model_version: string
+          outcome?: string | null
+          probability: number
+          selection: string
+          settled_at?: string | null
+          source_snapshot_id: string
+          training_matches: number
+        }
+        Update: {
+          away_team_matches?: number
+          confidence?: string
+          created_at?: string
+          expected_away_goals?: number
+          expected_home_goals?: number
+          experiment_key?: string
+          explanation?: NonNullable<Json>
+          home_team_matches?: number
+          id?: string
+          issued_at?: string
+          market?: string
+          match_id?: string
+          model_version?: string
+          outcome?: string | null
+          probability?: number
+          selection?: string
+          settled_at?: string | null
+          source_snapshot_id?: string
+          training_matches?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "experimental_predictions_match_id_fkey"
+            columns: ["match_id"]
+            isOneToOne: false
+            referencedRelation: "matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "experimental_predictions_source_snapshot_id_fkey"
+            columns: ["source_snapshot_id"]
+            isOneToOne: false
+            referencedRelation: "data_snapshots"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       matches: {
         Row: {
           away_score: number | null
@@ -207,10 +289,30 @@ export type Database = {
           },
         ]
       }
+      provider_sync_state: {
+        Row: {
+          details: NonNullable<Json>
+          id: string
+          synced_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          details?: NonNullable<Json>
+          id: string
+          synced_at: string
+        }
+        Update: {
+          details?: NonNullable<Json>
+          id?: string
+          synced_at?: string
+        }
+        Relationships: []
+      }
       teams: {
         Row: {
           country: string | null
           created_at: string
+          crest_url: string | null
           id: string
           name: string
         }
@@ -218,12 +320,14 @@ export type Database = {
         Insert: {
           country?: string | null
           created_at?: string
+          crest_url?: string | null
           id: string
           name: string
         }
         Update: {
           country?: string | null
           created_at?: string
+          crest_url?: string | null
           id?: string
           name?: string
         }
@@ -234,7 +338,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      settle_experimental_predictions: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
     }
     Enums: {
       [_ in never]: never

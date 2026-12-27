@@ -15,8 +15,18 @@ create table if not exists public.teams (
   id text primary key,
   name text not null,
   country text,
+  crest_url text,
   created_at timestamptz not null default now()
 );
+
+create table if not exists public.provider_sync_state (
+  id text primary key,
+  synced_at timestamptz not null,
+  details jsonb not null default '{}'::jsonb
+);
+alter table public.provider_sync_state enable row level security;
+revoke all on table public.provider_sync_state from public, anon, authenticated;
+grant all on table public.provider_sync_state to service_role;
 
 create table if not exists public.matches (
   id text primary key,
@@ -34,6 +44,8 @@ create table if not exists public.matches (
 );
 create index if not exists matches_kickoff_idx on public.matches(kickoff_at);
 create index if not exists matches_competition_idx on public.matches(competition_id);
+create index if not exists matches_finished_competition_kickoff_idx
+  on public.matches(competition_id, kickoff_at) where status = 'finished';
 create index if not exists matches_home_team_id_idx on public.matches(home_team_id);
 create index if not exists matches_away_team_id_idx on public.matches(away_team_id);
 
@@ -97,8 +109,10 @@ create table if not exists public.experimental_predictions (
 );
 create index if not exists experimental_predictions_issued_idx on public.experimental_predictions(issued_at desc);
 create index if not exists experimental_predictions_outcome_idx on public.experimental_predictions(outcome, issued_at desc);
+create index if not exists experimental_predictions_source_snapshot_id_idx
+  on public.experimental_predictions(source_snapshot_id);
 alter table public.experimental_predictions enable row level security;
-revoke all on table public.experimental_predictions from anon, authenticated;
+revoke all on table public.experimental_predictions from public, anon, authenticated;
 grant all on table public.experimental_predictions to service_role;
 
 
@@ -108,7 +122,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare updated_count integer;
 begin
   update public.experimental_predictions as p
@@ -152,7 +166,7 @@ begin
   get diagnostics updated_count = row_count;
   return updated_count;
 end;
-$;
+$$;
 revoke all on function public.settle_experimental_predictions() from public, anon, authenticated;
 grant execute on function public.settle_experimental_predictions() to service_role;
 
@@ -167,7 +181,11 @@ alter table public.predictions enable row level security;
 revoke all on table
   public.competitions, public.teams, public.matches,
   public.data_snapshots, public.predictions
-from anon, authenticated;
+from public, anon, authenticated;
+grant all on table
+  public.competitions, public.teams, public.matches,
+  public.data_snapshots, public.predictions
+to service_role;
 
 grant select on table
   public.competitions, public.teams, public.matches, public.predictions

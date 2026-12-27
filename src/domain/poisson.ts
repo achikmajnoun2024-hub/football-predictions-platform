@@ -63,23 +63,14 @@ export interface PredictionOptions {
 
 interface WeightedStats {
   matches: number;
-  homeMatches: number;
-  awayMatches: number;
   homeWeight: number;
   awayWeight: number;
   homeScored: number;
   homeConceded: number;
   awayScored: number;
   awayConceded: number;
-  allScored: number;
-  allConceded: number;
-  allMatches: number;
 }
 
-interface Rate {
-  value: number;
-  weight: number;
-}
 
 const DEFAULTS: Required<PredictionOptions> = {
   minCompetitionMatches: 80,
@@ -100,14 +91,6 @@ function validResult(match: HistoricalResult): boolean {
 function decayWeight(matchDate: number, targetDate: number, halfLifeDays: number): number {
   const ageDays = Math.max(0, (targetDate - matchDate) / 86_400_000);
   return Math.pow(0.5, ageDays / halfLifeDays);
-}
-
-function addRate(current: Rate, value: number, weight: number): Rate {
-  return { value: current.value + value * weight, weight: current.weight + weight };
-}
-
-function safeAverage(rate: Rate, fallback: number): number {
-  return rate.weight > 0 ? rate.value / rate.weight : fallback;
 }
 
 function poissonDistribution(lambda: number, maxGoals: number): number[] {
@@ -196,9 +179,8 @@ export function predictWithPoisson(
 
   const stats = new Map<string, WeightedStats>();
   const emptyStats = (): WeightedStats => ({
-    matches: 0, homeMatches: 0, awayMatches: 0, homeWeight: 0, awayWeight: 0,
-    homeScored: 0, homeConceded: 0, awayScored: 0, awayConceded: 0,
-    allScored: 0, allConceded: 0, allMatches: 0
+    matches: 0, homeWeight: 0, awayWeight: 0,
+    homeScored: 0, homeConceded: 0, awayScored: 0, awayConceded: 0
   });
 
   let leagueHome = 0;
@@ -215,24 +197,16 @@ export function predictWithPoisson(
 
     const home = stats.get(match.homeTeamId) ?? emptyStats();
     home.matches++;
-    home.homeMatches++;
     home.homeWeight += weight;
     home.homeScored += homeGoals * weight;
     home.homeConceded += awayGoals * weight;
-    home.allScored += homeGoals * weight;
-    home.allConceded += awayGoals * weight;
-    home.allMatches += weight;
     stats.set(match.homeTeamId, home);
 
     const away = stats.get(match.awayTeamId) ?? emptyStats();
     away.matches++;
-    away.awayMatches++;
     away.awayWeight += weight;
     away.awayScored += awayGoals * weight;
     away.awayConceded += homeGoals * weight;
-    away.allScored += awayGoals * weight;
-    away.allConceded += homeGoals * weight;
-    away.allMatches += weight;
     stats.set(match.awayTeamId, away);
   }
 

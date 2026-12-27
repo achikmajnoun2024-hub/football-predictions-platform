@@ -1,48 +1,55 @@
 # Architecture
 
 ## Product rules
-- Display fixtures whose kickoff date is today or tomorrow in `Africa/Algiers`.
-- Publish one selected prediction per match, before kickoff only.
-- Freeze the original prediction at kickoff; never overwrite it after the match starts.
-- Do not invent a prediction when the available data cannot support meaningful analysis.
+- Display fixtures for today and tomorrow using the `Africa/Algiers` timezone.
+- Publish at most one supported prediction per match, before kickoff only.
+- Never overwrite a prediction after kickoff.
+- Abstain when the available data is insufficient.
 - Exclude corners and cards markets.
 
-## Runtime
+## Runtime and public traffic
 - Cloudflare Worker is the single public API boundary.
-- Provider credentials belong in Worker secrets, never in browser code or committed files.
-- Provider ingestion is centralized in the scheduled handler; visitors read shared Supabase data.
+- Provider credentials stay in Worker secrets and are never sent to browsers.
+- Visitors read shared Supabase data; browser traffic never calls football-data.org or SportAPI.ai.
+- Native Cloudflare Workers Caching is enabled in Wrangler, placing a tiered cache in front of the Worker. The public matches endpoint is cached for 15 seconds in browsers and 30 seconds at the shared edge to reduce repeated Supabase reads.
+- Public match responses read only the published `predictions` table. The private `experimental_predictions` table is never exposed through the public API.
+- Missing team crests use the UI's initials fallback. Public logo requests serve only a stored R2 object and never trigger SportAPI requests.
+
+## Scheduled ingestion
 - The scheduled trigger runs every 30 minutes.
-- The ingestion path uses one football-data.org request, up to three SportAPI fixture-list requests, three bounded table upserts, one snapshot-hash lookup, and at most one snapshot insert.
-- No per-fixture H2H/team-profile fan-out is performed.
-- Failed SportAPI calls are isolated; football-data.org remains the canonical fixture source.
-- Identical snapshots are skipped by comparing SHA-256 payload hashes with the latest stored hash.
+- Each cycle makes one football-data.org fixture request and, when configured, up to three SportAPI fixture-list requests.
+- Team-profile, H2H, events, lineups and per-match statistics requests are disabled; missing logos use the initials fallback.
+- Upstream SportAPI fixture-list failures are isolated; football-data.org remains the canonical source.
+- Missing competition and team records are inserted before matches. Routine fixture sync does not overwrite curated competition tier/active settings; teams without a provider crest are insert-only so merge-upserts cannot clear a previously stored crest.
+- Snapshot SHA-256 hashes prevent unchanged provider payloads from being inserted repeatedly.
 
 ## Provider relationship
 1. football-data.org supplies canonical match, competition and team IDs.
 2. SportAPI.ai supplies secondary fixture data only.
-3. Secondary fixtures are linked only when normalized home-team and away-team names match in the same order and kickoff times are within two hours.
+3. Secondary fixtures are linked only when ordered normalized home/away names and kickoff time identify an unambiguous primary fixture.
 4. Ambiguous candidates are rejected rather than guessed.
-5. SportAPI snapshots are stored against the canonical football-data match ID and retain the SportAPI fixture ID and linkage method.
+5. SportAPI snapshots linked to a canonical fixture retain the secondary fixture ID and linkage method.
 6. SportAPI does not overwrite canonical kickoff, status, score, team or competition records.
 
 ## Data and prediction lifecycle
 1. Scheduled ingestion fetches and normalizes fixtures.
 2. Canonical competitions, teams and matches are upserted.
 3. Changed provider snapshots are persisted with capture time and content hash.
-4. Feature calculation may derive form, home/away strength, goals, xG (only when licensed/available) and Elo.
-5. Candidate markets are evaluated by calibrated models.
-6. The engine selects one market/selection and stores probability, confidence, explanation, model version and snapshot reference.
-7. At kickoff the published record becomes immutable.
-8. After the final score, settlement records the outcome without changing the original prediction.
+4. The current baseline model is a time-decayed, competition-specific Poisson experiment using completed results only; it does not claim to use xG, odds, lineups or injuries.
+5. The experiment evaluates fixtures within a 48-hour horizon using at most 730 days of earlier results, with minimum history thresholds and a probability abstention threshold.
+6. Experimental records are written only to `experimental_predictions`, linked to the exact source snapshot, and settled after the match.
+7. Experimental records remain private. They are not published on the website until the model has passed chronological and prospective validation, calibration review, and an explicit release decision.
+8. The public site reads only approved records from `predictions`.
 
 ## Model evaluation
-Track sample size, hit rate, Brier score and log loss overall and by competition/market. Do not present performance claims until the sample is large enough. Backtest chronologically to avoid data leakage.
+Track sample size, hit rate, Brier score, log loss and calibration by competition and market. Backtest chronologically to avoid data leakage. A small prospective sample is not sufficient evidence of predictive performance.
 
 ## Initial competition coverage
 Prioritize the five major European leagues and their second divisions, UEFA Champions League, Europa League and Conference League; then Portugal, Netherlands, Turkey, Belgium and Scotland. Actual coverage is limited by each provider's subscription and competition permissions.
 
 ## Current limitations
-- No prediction-generation engine or settlement pipeline is implemented yet.
-- SportAPI team aliases may differ from football-data.org names; unmatched fixtures are deliberately skipped until a reviewed alias map is introduced.
+- The Poisson engine is a baseline experiment, not a calibrated production model or betting-value model.
+- The experiment currently has a small prospective sample and must not be advertised as proven.
+- SportAPI team aliases may differ from football-data.org names; unmatched fixtures are deliberately kept separate unless a reviewed alias map establishes identity.
 - SportAPI coverage and field availability vary by competition.
-- The current sync is fixture-oriented; it does not claim to provide xG, odds, lineups or advanced statistics.
+- The fixture feed does not imply that xG, odds, lineups or advanced statistics are available.

@@ -43,13 +43,18 @@ async function dbRequest(env: HistoricalEnv, path: string, init: RequestInit = {
   return fetch(`${url}/rest/v1/${path}`, { ...init, headers });
 }
 
-async function upsertRows(env: HistoricalEnv, table: string, rows: unknown[]): Promise<void> {
+async function upsertRows(
+  env: HistoricalEnv,
+  table: string,
+  rows: unknown[],
+  resolution: "merge-duplicates" | "ignore-duplicates" = "merge-duplicates"
+): Promise<void> {
   if (!rows.length) return;
   const response = await dbRequest(env, `${table}?on_conflict=id`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Prefer: "resolution=merge-duplicates,return=minimal"
+      Prefer: `resolution=${resolution},return=minimal`
     },
     body: JSON.stringify(rows)
   });
@@ -116,7 +121,7 @@ export async function backfillHistoricalSeason(
     Number.isInteger(m.homeTeam?.id) && Number.isInteger(m.awayTeam?.id) &&
     m.homeTeam?.name && m.awayTeam?.name && m.utcDate &&
     Number.isFinite(Date.parse(m.utcDate)) &&
-    m.status === "FINISHED" &&
+    ["FINISHED", "AWARDED"].includes(m.status ?? "") &&
     Number.isInteger(m.score?.fullTime?.home) &&
     Number.isInteger(m.score?.fullTime?.away) &&
     m.homeTeam.id !== m.awayTeam.id
@@ -148,7 +153,7 @@ export async function backfillHistoricalSeason(
   }));
 
   // Parent records first; only completed fixtures with verified full-time scores are inserted.
-  await upsertRows(env, "teams", teams);
+  await upsertRows(env, "teams", teams, "ignore-duplicates");
   await upsertRows(env, "matches", matches);
 
   await upsertRows(env, "provider_sync_state", [{

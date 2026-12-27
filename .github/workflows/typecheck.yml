@@ -16,4 +16,6 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run check:page
+      - run: npm run check:model
       - run: npm run typecheck
+      - run: npm run check:deploy

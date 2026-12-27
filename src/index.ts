@@ -7,7 +7,6 @@ export interface Env {
   APP_TIMEZONE: string;
   APP_ENV: string;
   SUPABASE_URL?: string;
-  SUPABASE_PUBLISHABLE_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
   SPORTAPI_API_KEY?: string;
@@ -17,7 +16,7 @@ export interface Env {
 
 const jsonHeaders = {
   "content-type": "application/json; charset=utf-8",
-  "cache-control": "public, max-age=30, s-maxage=60, stale-while-revalidate=300"
+  "cache-control": "public, max-age=30, s-maxage=60"
 };
 
 const noStoreJsonHeaders = {
@@ -148,7 +147,7 @@ const fmtTime=v=>new Intl.DateTimeFormat('ar-DZ',{hour:'2-digit',minute:'2-digit
 const key=v=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Africa/Algiers'}).format(new Date(v));
 const now=new Date(),tomorrow=new Date(now.getTime()+86400000),todayKey=key(now),tomorrowKey=key(tomorrow);
 document.getElementById('dates').textContent=fmtDate.format(now)+' — '+fmtDate.format(tomorrow);
-const statuses={scheduled:'لم تبدأ',timed:'لم تبدأ',live:'مباشرة',in_progress:'مباشرة',finished:'انتهت',postponed:'مؤجلة',cancelled:'أُلغيت'};
+const statuses={scheduled:'لم تبدأ',timed:'لم تبدأ',live:'مباشرة',in_progress:'مباشرة',finished:'انتهت',postponed:'مؤجلة',suspended:'متوقفة',cancelled:'أُلغيت'};
 const markets={OVER_UNDER:'الأهداف',BTTS:'تسجيل الفريقين',DOUBLE_CHANCE:'فرصة مزدوجة','1X2':'الفائز بالمباراة',CLEAN_SHEET:'شباك نظيفة'};
 function selectionLabel(v){
  const map={HOME_WIN:'فوز صاحب الأرض',DRAW:'تعادل',AWAY_WIN:'فوز الضيف',HOME_OR_DRAW:'صاحب الأرض أو تعادل',DRAW_OR_AWAY:'الضيف أو تعادل',EITHER_TEAM_WIN:'فوز أحد الفريقين',YES:'نعم',NO:'لا',HOME_TEAM:'صاحب الأرض',AWAY_TEAM:'الفريق الضيف'};
@@ -158,15 +157,15 @@ function selectionLabel(v){
  return v||'قيد التحليل';
 }
 const initials=n=>{const a=String(n||'').trim().split(/\s+/).filter(Boolean);return a.length>1?(a[0][0]+a[a.length-1][0]).toUpperCase():(a[0]||'FC').slice(0,2).toUpperCase()};
-function crest(url,name,teamId){const letters=initials(name);const hue=[...String(name||'')].reduce((n,c)=>((n*31+c.charCodeAt(0))>>>0),7)%360;const source=url||(String(teamId||'').startsWith('sportapi:')?'/api/team-logo/'+encodeURIComponent(String(teamId).slice(9)):'');const hasImage=Boolean(source);return '<div class="crest '+(hasImage?'has-image':'is-fallback')+'" style="--crest-hue:'+hue+'"><span class="crest-fallback">'+esc(letters)+'</span>'+(hasImage?'<img src="'+esc(source)+'" alt="شعار '+esc(name)+'" loading="lazy" onerror="this.remove();this.parentElement.classList.remove(&quot;has-image&quot;);this.parentElement.classList.add(&quot;is-fallback&quot;)">':'')+'</div>'}
+function crest(url,name){const letters=initials(name);const hue=[...String(name||'')].reduce((n,c)=>((n*31+c.charCodeAt(0))>>>0),7)%360;const source=typeof url==='string'&&/^https:\/\//i.test(url)?url:'';const hasImage=Boolean(source);return '<div class="crest '+(hasImage?'has-image':'is-fallback')+'" style="--crest-hue:'+hue+'"><span class="crest-fallback">'+esc(letters)+'</span>'+(hasImage?'<img src="'+esc(source)+'" alt="شعار '+esc(name)+'" loading="lazy" onerror="this.remove();this.parentElement.classList.remove(&quot;has-image&quot;);this.parentElement.classList.add(&quot;is-fallback&quot;)">':'')+'</div>'}
 function renderMatch(m){
  const p=Array.isArray(m.predictions)?m.predictions[0]:m.predictions;
  const home=m.home_team?.name||'الفريق المضيف',away=m.away_team?.name||'الفريق الضيف';
- const done=m.home_score!==null&&m.away_score!==null;
+ const done=m.home_score!=null&&m.away_score!=null;
  const center=done?'<strong>'+esc(m.home_score)+' – '+esc(m.away_score)+'</strong><small>النتيجة النهائية</small>':'<strong>'+esc(fmtTime(m.kickoff_at))+'</strong><small>توقيت الجزائر</small>';
  const o=String(p?.outcome||''),oText={won:'✓ توقع صحيح',lost:'✕ توقع غير صحيح',void:'توقع ملغى'}[o]||'بانتظار النتيجة';
  const pick=p?'<div class="pick"><div class="pick-info"><div class="pick-caption">التوقع الإحصائي</div><div class="pick-name">'+esc(selectionLabel(p.selection))+'</div><div class="pick-market">'+esc(markets[p.market]||'توقع المباراة')+'</div><div class="result '+(o==='won'?'won':o==='lost'?'lost':o==='void'?'void':'')+'">'+oText+'</div></div><div class="confidence"><b>'+Math.round(Number(p.probability)*100)+'٪</b><span>مستوى الثقة: '+esc(({low:'منخفض',medium:'متوسط',high:'مرتفع'})[p.confidence]||'غير محدد')+'</span></div></div>':'<div class="no-pick"><i></i>لا تتوفر بيانات كافية لإصدار توقع حالياً</div>';
- return '<article class="match"><div class="meta"><span class="league">'+esc(m.competition?.name||'بطولة')+'</span><span class="state">'+esc(statuses[String(m.status||'').toLowerCase()]||'قريباً')+'</span></div><div class="teams"><div class="team">'+crest(m.home_team?.crest_url,home,m.home_team?.id)+'<span class="team-name">'+esc(home)+'</span></div><div class="center">'+center+'</div><div class="team">'+crest(m.away_team?.crest_url,away,m.away_team?.id)+'<span class="team-name">'+esc(away)+'</span></div></div>'+pick+'</article>';
+ return '<article class="match"><div class="meta"><span class="league">'+esc(m.competition?.name||'بطولة')+'</span><span class="state">'+esc(statuses[String(m.status||'').toLowerCase()]||'قريباً')+'</span></div><div class="teams"><div class="team">'+crest(m.home_team?.crest_url,home)+'<span class="team-name">'+esc(home)+'</span></div><div class="center">'+center+'</div><div class="team">'+crest(m.away_team?.crest_url,away)+'<span class="team-name">'+esc(away)+'</span></div></div>'+pick+'</article>';
 }
 function competitionPriority(m){
  const name=String(m.competition?.name||'').toLowerCase();
@@ -182,7 +181,7 @@ function matchGroup(items){
  const groups=[
   {key:'live',label:'🔴 المباريات المباشرة',test:m=>['live','in_progress','in-play','paused','1h','2h','ht'].includes(String(m.status||'').toLowerCase())},
   {key:'upcoming',label:'🕒 المباريات القادمة',test:m=>['scheduled','timed'].includes(String(m.status||'').toLowerCase())},
-  {key:'postponed',label:'⏸ المباريات المؤجلة',test:m=>['postponed'].includes(String(m.status||'').toLowerCase())},
+  {key:'postponed',label:'⏸ المباريات المؤجلة أو المتوقفة',test:m=>['postponed','suspended'].includes(String(m.status||'').toLowerCase())},
   {key:'finished',label:'✓ المباريات المنتهية',test:m=>['finished','ft','awarded','after_extra_time','after_penalties'].includes(String(m.status||'').toLowerCase())}
  ];
  const nowMs=Date.now();
@@ -242,61 +241,93 @@ function algeriaDayRange(now = new Date()): { start: string; end: string } {
 }
 
 async function getTodaysMatches(env: Env): Promise<Response> {
+  const now = new Date();
+  const today = algeriaDateKey(now);
+  const tomorrow = addCalendarDays(today, 1);
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return new Response(JSON.stringify({
       error: "Supabase connection is not configured on the Worker yet."
-    }), { status: 503, headers: jsonHeaders });
+    }), { status: 503, headers: noStoreJsonHeaders });
   }
 
-  const { start, end } = algeriaDayRange();
+  const { start, end } = algeriaDayRange(now);
   const endpoint = new URL("/rest/v1/matches", env.SUPABASE_URL);
   endpoint.searchParams.set(
     "select",
-    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(id,name,crest_url),away_team:teams!matches_away_team_id_fkey(id,name,crest_url),predictions:experimental_predictions(market,selection,probability,confidence,issued_at,model_version,outcome)"
+    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(id,name,crest_url),away_team:teams!matches_away_team_id_fkey(id,name,crest_url),predictions:predictions(market,selection,probability,confidence,issued_at,model_version,outcome)"
   );
   endpoint.searchParams.set("and", `(kickoff_at.gte.${start},kickoff_at.lt.${end})`);
   endpoint.searchParams.set("order", "kickoff_at.asc");
-  endpoint.searchParams.set("limit", "200");
-  endpoint.searchParams.set("experimental_predictions.experiment_key", "eq.2026-27-poisson-v1");
+  endpoint.searchParams.set("limit", "500");
 
-  const upstream = await fetch(endpoint.toString(), {
-    headers: {
-      "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
-      "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-      "Accept": "application/json"
-    }
-  });
-
-  if (!upstream.ok) {
-    const detail = await upstream.text();
+  let upstream: Response;
+  try {
+    upstream = await fetch(endpoint.toString(), {
+      headers: {
+        "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
+        "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        "Accept": "application/json"
+      }
+    });
+  } catch (error) {
+    console.error("Supabase public match request failed before receiving a response.", {
+      message: error instanceof Error ? error.message : String(error)
+    });
     return new Response(JSON.stringify({
-      error: "Supabase Data API request failed.",
-      status: upstream.status,
-      detail: detail.slice(0, 500)
-    }), { status: 502, headers: jsonHeaders });
+      error: "تعذر تحميل المباريات حالياً. يرجى المحاولة بعد قليل."
+    }), { status: 502, headers: noStoreJsonHeaders });
   }
 
-  const received = await upstream.json() as Array<{ kickoff_at?: string }>;
-  const today = algeriaDateKey();
-  const tomorrow = addCalendarDays(today, 1);
+  if (!upstream.ok) {
+    // Keep upstream diagnostics in Worker logs; never expose database internals
+    // or provider response bodies to anonymous website visitors.
+    console.error("Supabase public match read failed.", { status: upstream.status });
+    return new Response(JSON.stringify({
+      error: "تعذر تحميل المباريات حالياً. يرجى المحاولة بعد قليل."
+    }), { status: 502, headers: noStoreJsonHeaders });
+  }
+
+  let received: Array<{ kickoff_at?: string }>;
+  try {
+    const payload: unknown = await upstream.json();
+    if (!Array.isArray(payload)) throw new Error("Supabase returned a non-array match payload.");
+    received = payload as Array<{ kickoff_at?: string }>;
+  } catch (error) {
+    console.error("Supabase public match response was not valid JSON.", {
+      message: error instanceof Error ? error.message : String(error)
+    });
+    return new Response(JSON.stringify({
+      error: "تعذر تحميل المباريات حالياً. يرجى المحاولة بعد قليل."
+    }), { status: 502, headers: noStoreJsonHeaders });
+  }
+
   // Defensively enforce the Algeria calendar window even if an upstream/cache layer returns stale rows.
-  const matches = Array.isArray(received) ? received.filter((match) => {
+  const matches = received.filter((match) => {
     if (!match.kickoff_at) return false;
     const day = algeriaDateKey(new Date(match.kickoff_at));
     return day === today || day === tomorrow;
-  }) : [];
-  return new Response(JSON.stringify({
+  });
+  const response = new Response(JSON.stringify({
     date: today,
     tomorrow,
     timezone: "Africa/Algiers",
     matches
-  }), { headers: noStoreJsonHeaders });
+  }), {
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "public, max-age=15, s-maxage=30",
+      "x-content-type-options": "nosniff"
+    }
+  });
+
+  return response;
 }
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // One bounded sync every 30 minutes: one football-data request and three
-    // SportAPI fixture-list requests, staying within the configured monthly API budget.
+    // One bounded sync every 30 minutes: one football-data request and up to
+    // three SportAPI fixture-list requests. No team-profile or match-detail
+    // endpoints are called, preserving the secondary provider's quota.
     ctx.waitUntil(syncTodaysFixtures(env).then(async (result) => {
       console.log("Daily fixtures sync completed", result);
       const experiment = await runExperimentalPredictions(env);
@@ -316,7 +347,7 @@ export default {
         service: "football-predictions-platform",
         environment: env.APP_ENV,
         timezone: env.APP_TIMEZONE,
-        databaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY),
+        databaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY),
         fixtureProviderConfigured: Boolean(env.FOOTBALL_DATA_API_KEY),
         sportApiConfigured: Boolean(env.SPORTAPI_API_KEY),
         ingestionConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY && env.FOOTBALL_DATA_API_KEY)
@@ -352,6 +383,14 @@ export default {
       }
     }
     if (url.pathname === "/api/matches/today" && request.method === "GET") {
+      // This endpoint has no query options. Reject arbitrary query strings so
+      // visitors cannot create unique cache keys and force repeated DB reads.
+      if (url.search) {
+        return new Response(JSON.stringify({ error: "Unsupported query parameters." }), {
+          status: 400,
+          headers: noStoreJsonHeaders
+        });
+      }
       return getTodaysMatches(env);
     }
     const teamLogoMatch = url.pathname.match(/^\/api\/team-logo\/(\d+)$/);
@@ -395,7 +434,10 @@ export default {
     return new Response(page, {
       headers: {
         "content-type": "text/html; charset=utf-8",
-        "cache-control": "no-store"
+        "cache-control": "public, max-age=60, s-maxage=300",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "strict-origin-when-cross-origin",
+        "permissions-policy": "camera=(), microphone=(), geolocation=()"
       }
     });
   }

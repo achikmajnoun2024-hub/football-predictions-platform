@@ -5,6 +5,9 @@ compatibility_date = "2026-12-25"
 [observability]
 enabled = true
 
+[cache]
+enabled = true
+
 [vars]
 APP_TIMEZONE = "Africa/Algiers"
 APP_ENV = "development"

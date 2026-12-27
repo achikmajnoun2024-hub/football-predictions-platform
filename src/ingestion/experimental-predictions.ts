@@ -1,5 +1,4 @@
 import {
-  isPredictionCorrect,
   predictWithPoisson,
   type HistoricalResult,
   type UpcomingFixture
@@ -10,11 +9,6 @@ export interface ExperimentalPredictionEnv {
   SUPABASE_SERVICE_ROLE_KEY?: string;
 }
 
-type MatchRow = HistoricalResult & {
-  competitionId: string;
-  homeTeamId: string;
-  awayTeamId: string;
-};
 
 type UpcomingRow = UpcomingFixture & { status: string };
 
@@ -102,7 +96,6 @@ export async function runExperimentalPredictions(
     order: "kickoff_at.asc",
     limit: "200"
   });
-  fixtureQuery.set("kickoff_at", `gte.${issuedAt}`);
   fixtureQuery.set("and", `(kickoff_at.lt.${horizon})`);
   const fixturesRaw = await readRows<{
     id: string; competition_id: string; home_team_id: string; away_team_id: string;
@@ -120,8 +113,6 @@ export async function runExperimentalPredictions(
   for (const competitionId of [...new Set(fixtures.map((fixture) => fixture.competitionId))]) {
     if (!competitionId) continue;
     const competitionFixtures = fixtures.filter((fixture) => fixture.competitionId === competitionId);
-    const history = await readHistory(env, competitionId, cutoff);
-
     const ids = competitionFixtures.map((fixture) => fixture.id);
     if (!ids.length) continue;
     const idFilter = `in.(${ids.join(",")})`;
@@ -134,28 +125,43 @@ export async function runExperimentalPredictions(
       env, `experimental_predictions?${existingQuery.toString()}`
     );
     const existingIds = new Set(existing.map((row) => row.match_id));
+    const pendingFixtures = competitionFixtures.filter((fixture) => {
+      if (existingIds.has(fixture.id)) {
+        skippedExisting++;
+        return false;
+      }
+      return true;
+    });
 
+    // Most scheduled cycles have no new fixtures. Avoid downloading thousands
+    // of historical rows and source snapshots when every fixture is already
+    // covered by an immutable forward-test record.
+    if (!pendingFixtures.length) continue;
+    const pendingIds = pendingFixtures.map((fixture) => fixture.id);
+    const pendingIdFilter = `in.(${pendingIds.join(",")})`;
     const snapshotQuery = new URLSearchParams({
-      select: "id,match_id,captured_at",
-      match_id: idFilter,
+      select: "id,match_id",
+      match_id: pendingIdFilter,
       provider: "eq.football-data",
       order: "captured_at.desc",
       limit: "500"
     });
-    const snapshots = await readRows<{ id: string; match_id: string; captured_at: string }>(
+    const snapshots = await readRows<{ id: string; match_id: string }>(
       env, `data_snapshots?${snapshotQuery.toString()}`
     );
     const latestSnapshot = new Map<string, string>();
     for (const snapshot of snapshots) {
       if (!latestSnapshot.has(snapshot.match_id)) latestSnapshot.set(snapshot.match_id, snapshot.id);
     }
+    const fixturesWithSnapshot = pendingFixtures.filter((fixture) => latestSnapshot.has(fixture.id));
+    skippedNoModel += pendingFixtures.length - fixturesWithSnapshot.length;
+    if (!fixturesWithSnapshot.length) continue;
 
+    // Avoid downloading historical match rows unless at least one pending
+    // fixture has a canonical source snapshot and can actually be evaluated.
+    const history = await readHistory(env, competitionId, cutoff);
     const inserts: Array<Record<string, unknown>> = [];
-    for (const fixture of competitionFixtures) {
-      if (existingIds.has(fixture.id)) {
-        skippedExisting++;
-        continue;
-      }
+    for (const fixture of fixturesWithSnapshot) {
       const snapshotId = latestSnapshot.get(fixture.id);
       if (!snapshotId) {
         skippedNoModel++;
