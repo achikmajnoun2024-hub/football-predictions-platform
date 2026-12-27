@@ -31,7 +31,6 @@ Health endpoint: `/api/health`.
 Store credentials only as Cloudflare Worker secrets:
 
 - `SUPABASE_URL`
-- `SUPABASE_PUBLISHABLE_KEY` (public read API key used by the Worker endpoint)
 - `SUPABASE_SERVICE_ROLE_KEY` (server-side ingestion only; never expose it)
 - `FOOTBALL_DATA_API_KEY`
 - `SPORTAPI_API_KEY` (optional secondary provider)
