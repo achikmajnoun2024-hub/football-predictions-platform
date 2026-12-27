@@ -242,7 +242,8 @@ function algeriaDayRange(now = new Date()): { start: string; end: string } {
 }
 
 async function getTodaysMatches(env: Env): Promise<Response> {
-  const today = algeriaDateKey();
+  const now = new Date();
+  const today = algeriaDateKey(now);
   const tomorrow = addCalendarDays(today, 1);
   // Cache once per Algeria-local calendar day. This keeps public traffic from
   // multiplying identical Supabase reads while naturally rotating at midnight.
@@ -263,7 +264,7 @@ async function getTodaysMatches(env: Env): Promise<Response> {
     }), { status: 503, headers: noStoreJsonHeaders });
   }
 
-  const { start, end } = algeriaDayRange();
+  const { start, end } = algeriaDayRange(now);
   const endpoint = new URL("/rest/v1/matches", env.SUPABASE_URL);
   endpoint.searchParams.set(
     "select",
@@ -271,7 +272,7 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   );
   endpoint.searchParams.set("and", `(kickoff_at.gte.${start},kickoff_at.lt.${end})`);
   endpoint.searchParams.set("order", "kickoff_at.asc");
-  endpoint.searchParams.set("limit", "200");
+  endpoint.searchParams.set("limit", "500");
 
   const upstream = await fetch(endpoint.toString(), {
     headers: {
