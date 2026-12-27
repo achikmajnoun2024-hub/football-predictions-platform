@@ -50,4 +50,22 @@ if (!providerSource.includes('status === "CANCELED"')) {
   throw new Error("football-data canceled status must be normalized.");
 }
 
+const crestRenderer = source.slice(
+  source.indexOf("function crest("),
+  source.indexOf("function renderMatch(")
+);
+if (crestRenderer.includes("/api/team-logo/")) {
+  throw new Error("Missing crests must use the local initials fallback without extra Worker requests.");
+}
+
+const experimentSource = readFileSync(
+  new URL("../src/ingestion/experimental-predictions.ts", import.meta.url),
+  "utf8"
+);
+const noPendingFixturesCheck = experimentSource.indexOf("if (!pendingFixtures.length) continue;");
+const historyRead = experimentSource.indexOf("const history = await readHistory");
+if (noPendingFixturesCheck < 0 || historyRead < noPendingFixturesCheck) {
+  throw new Error("Historical data must only be read when new experiment fixtures need predictions.");
+}
+
 console.log("Page JavaScript syntax and public-route safeguards: OK");
