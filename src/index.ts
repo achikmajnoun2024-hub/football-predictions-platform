@@ -244,6 +244,20 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   const now = new Date();
   const today = algeriaDateKey(now);
   const tomorrow = addCalendarDays(today, 1);
+  const cacheKey = new Request(
+    `https://football-predictions-platform-cache.internal/api/matches/today?date=${today}`
+  );
+  const edgeCache = caches.default;
+
+  // Reuse a short-lived per-edge response instead of querying Supabase for
+  // every visitor. The short TTL keeps live scores reasonably fresh.
+  try {
+    const cached = await edgeCache.match(cacheKey);
+    if (cached) return cached;
+  } catch (error) {
+    console.warn("Fixture edge-cache read failed; falling back to Supabase.", error);
+  }
+
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     return new Response(JSON.stringify({
       error: "Supabase connection is not configured on the Worker yet."
@@ -315,11 +329,17 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   }), {
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "cache-control": "public, max-age=15, s-maxage=30",
+      "cache-control": "public, max-age=15, s-maxage=30, stale-while-revalidate=30",
       "x-content-type-options": "nosniff"
     }
   });
 
+  // Cache API failures are non-fatal: the live Supabase result is still served.
+  try {
+    await edgeCache.put(cacheKey, response.clone());
+  } catch (error) {
+    console.warn("Fixture edge-cache write failed; returning fresh data.", error);
+  }
   return response;
 }
 
