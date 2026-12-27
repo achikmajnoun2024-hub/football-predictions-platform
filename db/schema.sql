@@ -19,16 +19,6 @@ create table if not exists public.teams (
   created_at timestamptz not null default now()
 );
 
-create table if not exists public.team_logo_backfill (
-  team_id text primary key references public.teams(id),
-  status text not null check (status in ('found', 'no_logo')),
-  logo_file text,
-  checked_at timestamptz not null default now()
-);
-alter table public.team_logo_backfill enable row level security;
-revoke all on table public.team_logo_backfill from public, anon, authenticated;
-grant all on table public.team_logo_backfill to service_role;
-
 create table if not exists public.provider_sync_state (
   id text primary key,
   synced_at timestamptz not null,
