@@ -25,21 +25,3 @@ export interface ProviderResult<T> {
   rejectedFixtureCount?: number;
   quota?: { remaining?: number; limit?: number; resetAt?: string };
 }
-
-export interface FootballDataProvider {
-  readonly id: string;
-  fetchFixtures(from: string, to: string): Promise<ProviderResult<ProviderFixture>>;
-}
-
-/** Provider adapters normalize external payloads into this contract. */
-export function isValidFixture(fixture: ProviderFixture): boolean {
-  return Boolean(
-    fixture.provider &&
-    fixture.providerMatchId &&
-    fixture.competitionId &&
-    fixture.homeTeamId &&
-    fixture.awayTeamId &&
-    fixture.homeTeamId !== fixture.awayTeamId &&
-    Number.isFinite(Date.parse(fixture.kickoffAt))
-  );
-}
