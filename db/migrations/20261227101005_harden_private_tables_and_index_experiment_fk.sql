@@ -12,9 +12,5 @@ revoke all on table public.team_logo_backfill from public, anon, authenticated;
 grant all on table public.team_logo_backfill to service_role;
 
 revoke all on table public.data_snapshots from public, anon, authenticated;
-revoke all on table public.experimental_predictions from public, anon, authenticated;
 revoke all on table public.provider_sync_state from public, anon, authenticated;
-grant all on table public.data_snapshots, public.experimental_predictions, public.provider_sync_state to service_role;
-
-create index if not exists experimental_predictions_source_snapshot_id_idx
-  on public.experimental_predictions(source_snapshot_id);
+grant all on table public.data_snapshots, public.provider_sync_state to service_role;
