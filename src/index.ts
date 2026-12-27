@@ -7,7 +7,6 @@ export interface Env {
   APP_TIMEZONE: string;
   APP_ENV: string;
   SUPABASE_URL?: string;
-  SUPABASE_PUBLISHABLE_KEY?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
   FOOTBALL_DATA_API_KEY?: string;
   SPORTAPI_API_KEY?: string;
@@ -344,7 +343,7 @@ export default {
         service: "football-predictions-platform",
         environment: env.APP_ENV,
         timezone: env.APP_TIMEZONE,
-        databaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_PUBLISHABLE_KEY),
+        databaseConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY),
         fixtureProviderConfigured: Boolean(env.FOOTBALL_DATA_API_KEY),
         sportApiConfigured: Boolean(env.SPORTAPI_API_KEY),
         ingestionConfigured: Boolean(env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY && env.FOOTBALL_DATA_API_KEY)
