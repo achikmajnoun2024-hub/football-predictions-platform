@@ -42,9 +42,10 @@ if (!publicMatchQuery.includes("predictions:predictions(") ||
 }
 
 if (!syncSource.includes("const teamsWithoutCrest = teamRows") ||
-    !syncSource.includes('await upsert(env, "teams", teamsWithoutCrest)') ||
+    !syncSource.includes('Prefer: "resolution=ignore-duplicates,return=minimal"') ||
+    !syncSource.includes('await insertMissing(env, "teams", teamsWithoutCrest)') ||
     !syncSource.includes('await upsert(env, "teams", teamsWithCrest)')) {
-  throw new Error("Team upserts must preserve stored crests when provider values are missing.");
+  throw new Error("Team sync must never clear a previously stored crest.");
 }
 if (!providerSource.includes('status === "CANCELED"')) {
   throw new Error("football-data canceled status must be normalized.");
