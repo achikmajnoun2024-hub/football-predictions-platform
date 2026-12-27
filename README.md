@@ -8,7 +8,9 @@ A data-driven football prediction platform. The product rule is simple: **one be
 - Supabase PostgreSQL stores competitions, teams, matches and source snapshots.
 - `football-data.org` is the canonical fixture source: its match IDs, team IDs, competition IDs, kickoff times, statuses and scores define the platform's primary records.
 - SportAPI.ai is a secondary source. Its fixture lists are matched to canonical fixtures only when normalized home/away names and kickoff time identify one unambiguous match. Secondary records are stored as source snapshots and do not overwrite primary fixture fields.
-- SportAPI detail fan-out (H2H, team profiles and per-match detail requests) is intentionally not used by the scheduled job.
+- SportAPI detail fan-out (H2H, events, lineups and per-match detail requests) is intentionally not used. A single bounded team-profile lookup per scheduled cycle may be used for controlled logo enrichment.
+- Public logo requests never call SportAPI; uncached logos use the built-in team-initial fallback.
+- The public matches API reads only the approved `predictions` table. The private `experimental_predictions` forward test is not exposed to visitors.
 - Snapshot hashes prevent identical provider payloads from being inserted repeatedly.
 - The scheduled sync runs every 30 minutes and uses a bounded request budget.
 
