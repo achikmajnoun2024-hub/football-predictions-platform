@@ -18,13 +18,13 @@
 - The scheduled job queries three consecutive provider-calendar dates to cover CET/CEST versus Algeria-local day boundaries, then retains only fixtures whose UTC kickoff maps to today or tomorrow in Algeria.
 - Secondary fixtures are linked to football-data.org records only by unambiguous ordered team-name and kickoff-time matching.
 - SportAPI data is saved as a secondary snapshot and never overwrites canonical match records.
-- The scheduled job does not call per-match H2H, events, lineup or statistics endpoints. It may make at most one team-profile lookup per 30-minute cycle for controlled logo enrichment.
+- The scheduled job does not call team-profile, H2H, events, lineup or per-match statistics endpoints.
 
 ## Request and storage policy
 - Credentials stay in Cloudflare Worker secrets.
 - Provider calls run server-side, not per website visitor. Public match reads are served through a short-lived Worker cache; public logo cache misses never call SportAPI.
 - The scheduled job runs every 30 minutes.
-- At most three SportAPI fixture-list requests plus one bounded team-profile lookup can occur per 30-minute cycle while logo backfill is active: a theoretical ceiling of 192 requests/day and 5,952 per 31-day month. Actual usage is lower when the optional key is absent, a fixture request fails, or logo backfill is complete. Verify the account's actual plan and quota; do not assume a free-tier allowance.
+- At most three SportAPI fixture-list requests can occur per 30-minute cycle: a theoretical ceiling of 144 requests/day and 4,464 per 31-day month. Actual usage is lower when the optional key is absent or a fixture request fails. Verify the account's actual plan and quota; do not assume a free-tier allowance.
 - Hashes are compared with the latest stored provider snapshot so unchanged payloads are not inserted repeatedly.
 - Respect provider rate limits and do not retry quota-exhausted responses.
 - Preserve football-data.org as the canonical record if the secondary provider fails.
