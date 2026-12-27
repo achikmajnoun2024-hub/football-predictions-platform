@@ -1,5 +1,4 @@
 import {
-  isPredictionCorrect,
   predictWithPoisson,
   type HistoricalResult,
   type UpcomingFixture
