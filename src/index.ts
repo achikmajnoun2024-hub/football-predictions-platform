@@ -260,13 +260,23 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   endpoint.searchParams.set("order", "kickoff_at.asc");
   endpoint.searchParams.set("limit", "500");
 
-  const upstream = await fetch(endpoint.toString(), {
-    headers: {
-      "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
-      "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
-      "Accept": "application/json"
-    }
-  });
+  let upstream: Response;
+  try {
+    upstream = await fetch(endpoint.toString(), {
+      headers: {
+        "apikey": env.SUPABASE_SERVICE_ROLE_KEY,
+        "Authorization": `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+        "Accept": "application/json"
+      }
+    });
+  } catch (error) {
+    console.error("Supabase public match request failed before receiving a response.", {
+      message: error instanceof Error ? error.message : String(error)
+    });
+    return new Response(JSON.stringify({
+      error: "تعذر تحميل المباريات حالياً. يرجى المحاولة بعد قليل."
+    }), { status: 502, headers: noStoreJsonHeaders });
+  }
 
   if (!upstream.ok) {
     // Keep upstream diagnostics in Worker logs; never expose database internals
@@ -277,13 +287,26 @@ async function getTodaysMatches(env: Env): Promise<Response> {
     }), { status: 502, headers: noStoreJsonHeaders });
   }
 
-  const received = await upstream.json() as Array<{ kickoff_at?: string }>;
+  let received: Array<{ kickoff_at?: string }>;
+  try {
+    const payload: unknown = await upstream.json();
+    if (!Array.isArray(payload)) throw new Error("Supabase returned a non-array match payload.");
+    received = payload as Array<{ kickoff_at?: string }>;
+  } catch (error) {
+    console.error("Supabase public match response was not valid JSON.", {
+      message: error instanceof Error ? error.message : String(error)
+    });
+    return new Response(JSON.stringify({
+      error: "تعذر تحميل المباريات حالياً. يرجى المحاولة بعد قليل."
+    }), { status: 502, headers: noStoreJsonHeaders });
+  }
+
   // Defensively enforce the Algeria calendar window even if an upstream/cache layer returns stale rows.
-  const matches = Array.isArray(received) ? received.filter((match) => {
+  const matches = received.filter((match) => {
     if (!match.kickoff_at) return false;
     const day = algeriaDateKey(new Date(match.kickoff_at));
     return day === today || day === tomorrow;
-  }) : [];
+  });
   const response = new Response(JSON.stringify({
     date: today,
     tomorrow,
