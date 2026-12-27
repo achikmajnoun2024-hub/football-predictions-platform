@@ -114,8 +114,6 @@ export async function runExperimentalPredictions(
   for (const competitionId of [...new Set(fixtures.map((fixture) => fixture.competitionId))]) {
     if (!competitionId) continue;
     const competitionFixtures = fixtures.filter((fixture) => fixture.competitionId === competitionId);
-    const history = await readHistory(env, competitionId, cutoff);
-
     const ids = competitionFixtures.map((fixture) => fixture.id);
     if (!ids.length) continue;
     const idFilter = `in.(${ids.join(",")})`;
@@ -128,10 +126,24 @@ export async function runExperimentalPredictions(
       env, `experimental_predictions?${existingQuery.toString()}`
     );
     const existingIds = new Set(existing.map((row) => row.match_id));
+    const pendingFixtures = competitionFixtures.filter((fixture) => {
+      if (existingIds.has(fixture.id)) {
+        skippedExisting++;
+        return false;
+      }
+      return true;
+    });
 
+    // Most scheduled cycles have no new fixtures. Avoid downloading thousands
+    // of historical rows and source snapshots when every fixture is already
+    // covered by an immutable forward-test record.
+    if (!pendingFixtures.length) continue;
+    const history = await readHistory(env, competitionId, cutoff);
+    const pendingIds = pendingFixtures.map((fixture) => fixture.id);
+    const pendingIdFilter = `in.(${pendingIds.join(",")})`;
     const snapshotQuery = new URLSearchParams({
       select: "id,match_id,captured_at",
-      match_id: idFilter,
+      match_id: pendingIdFilter,
       provider: "eq.football-data",
       order: "captured_at.desc",
       limit: "500"
@@ -145,11 +157,7 @@ export async function runExperimentalPredictions(
     }
 
     const inserts: Array<Record<string, unknown>> = [];
-    for (const fixture of competitionFixtures) {
-      if (existingIds.has(fixture.id)) {
-        skippedExisting++;
-        continue;
-      }
+    for (const fixture of pendingFixtures) {
       const snapshotId = latestSnapshot.get(fixture.id);
       if (!snapshotId) {
         skippedNoModel++;
