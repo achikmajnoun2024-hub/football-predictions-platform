@@ -137,7 +137,6 @@ export async function runExperimentalPredictions(
     // of historical rows and source snapshots when every fixture is already
     // covered by an immutable forward-test record.
     if (!pendingFixtures.length) continue;
-    const history = await readHistory(env, competitionId, cutoff);
     const pendingIds = pendingFixtures.map((fixture) => fixture.id);
     const pendingIdFilter = `in.(${pendingIds.join(",")})`;
     const snapshotQuery = new URLSearchParams({
@@ -154,9 +153,15 @@ export async function runExperimentalPredictions(
     for (const snapshot of snapshots) {
       if (!latestSnapshot.has(snapshot.match_id)) latestSnapshot.set(snapshot.match_id, snapshot.id);
     }
+    const fixturesWithSnapshot = pendingFixtures.filter((fixture) => latestSnapshot.has(fixture.id));
+    skippedNoModel += pendingFixtures.length - fixturesWithSnapshot.length;
+    if (!fixturesWithSnapshot.length) continue;
 
+    // Avoid downloading historical match rows unless at least one pending
+    // fixture has a canonical source snapshot and can actually be evaluated.
+    const history = await readHistory(env, competitionId, cutoff);
     const inserts: Array<Record<string, unknown>> = [];
-    for (const fixture of pendingFixtures) {
+    for (const fixture of fixturesWithSnapshot) {
       const snapshotId = latestSnapshot.get(fixture.id);
       if (!snapshotId) {
         skippedNoModel++;
