@@ -23,6 +23,7 @@ npm install
 npm run check:page
 npm run check:model
 npm run typecheck
+npm run check:deploy
 npm run dev
 ```
 
