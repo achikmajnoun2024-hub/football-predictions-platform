@@ -21,7 +21,7 @@
 - While unprocessed SportAPI team records remain, the job performs at most one additional SportAPI team-profile lookup per cycle.
 - No per-match H2H, events, lineups, statistics, or other detail fan-out is performed.
 - Upstream SportAPI fixture-list failures are isolated; football-data.org remains the canonical source.
-- Canonical competitions, teams and matches are upserted before source snapshots are written.
+- Canonical competitions, teams and matches are upserted before source snapshots are written. Team rows are split into two uniform payloads so a missing provider crest cannot overwrite a previously stored crest.
 - Snapshot SHA-256 hashes prevent unchanged provider payloads from being inserted repeatedly.
 - Logo enrichment failures are non-fatal and cannot interrupt fixture ingestion.
 
