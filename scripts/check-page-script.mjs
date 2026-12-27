@@ -19,9 +19,10 @@ const logoRoute = source.slice(logoRouteStart, apiFallbackStart);
 if (/sportapi\.ai|X-Api-Key|SPORTAPI_API_KEY/.test(logoRoute)) {
   throw new Error("Public team-logo requests must never call SportAPI.");
 }
-if (!source.includes("await cache.match(cacheKey)") ||
-    !source.includes("ctx.waitUntil(cache.put(cacheKey, response.clone())")) {
-  throw new Error("Public match responses must use the shared edge cache.");
+const wranglerConfig = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
+if (!wranglerConfig.includes("[cache]\\nenabled = true") ||
+    !source.includes('"cache-control": "public, max-age=15, s-maxage=30"')) {
+  throw new Error("Public Worker caching must be enabled and the match response must be cacheable.");
 }
 if (/detail:\s*detail\.slice/.test(source)) {
   throw new Error("Database response details must not be exposed to public clients.");
