@@ -18,7 +18,7 @@
 ## Scheduled ingestion
 - The scheduled trigger runs every 30 minutes.
 - Each cycle makes one football-data.org fixture request and, when configured, up to three SportAPI fixture-list requests.
-- While unprocessed SportAPI team records remain, the job performs at most one additional SportAPI team-profile lookup per cycle.
+- Team-profile, H2H, events, lineups and per-match statistics requests are disabled; missing logos use the initials fallback.
 - No per-match H2H, events, lineups, statistics, or other detail fan-out is performed.
 - Upstream SportAPI fixture-list failures are isolated; football-data.org remains the canonical source.
 - Canonical competitions, teams and matches are upserted before source snapshots are written. Team rows are split into two uniform payloads so a missing provider crest cannot overwrite a previously stored crest.
@@ -27,7 +27,7 @@
 
 ## Provider relationship
 1. football-data.org supplies canonical match, competition and team IDs.
-2. SportAPI.ai supplies secondary fixture data and a bounded team-logo enrichment lookup.
+2. SportAPI.ai supplies secondary fixture data only.
 3. Secondary fixtures are linked only when ordered normalized home/away names and kickoff time identify an unambiguous primary fixture.
 4. Ambiguous candidates are rejected rather than guessed.
 5. SportAPI snapshots linked to a canonical fixture retain the secondary fixture ID and linkage method.
