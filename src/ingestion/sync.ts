@@ -52,7 +52,7 @@ async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<voi
 
 type TeamLogoBackfillResult = { checked: boolean; found: boolean };
 
-async function backfillOneTeamLogo(env: SyncEnv): Promise<TeamLogoBackfillResult> {
+async function backfillOneTeamLogo(env: SyncEnv, onProfileRequest?: () => void): Promise<TeamLogoBackfillResult> {
   if (!env.SPORTAPI_API_KEY) return { checked: false, found: false };
 
   const teamsResponse = await supabaseFetch(
@@ -75,6 +75,7 @@ async function backfillOneTeamLogo(env: SyncEnv): Promise<TeamLogoBackfillResult
 
   // One profile lookup per sync cycle. This is deliberately separate from
   // fixture polling and capped at one team to protect the provider quota.
+  onProfileRequest?.();
   const profileResponse = await fetch(
     `https://sportapi.ai/api/teams/${encodeURIComponent(providerTeamId)}`,
     { headers: { "X-Api-Key": env.SPORTAPI_API_KEY, "Accept": "application/json" } }
@@ -303,6 +304,8 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   tomorrow: string;
   footballDataRequests: number;
   sportApiRequests: number;
+  sportApiLogoRequests: number;
+  sportApiTotalRequests: number;
   rawReceived: number;
   normalized: number;
   rejected: number;
@@ -436,8 +439,9 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   await upsert(env, "matches", matches);
 
   let teamLogoBackfill: TeamLogoBackfillResult = { checked: false, found: false };
+  let sportApiLogoRequests = 0;
   try {
-    teamLogoBackfill = await backfillOneTeamLogo(env);
+    teamLogoBackfill = await backfillOneTeamLogo(env, () => { sportApiLogoRequests++; });
   } catch (error) {
     // Logo enrichment must never interrupt fixture sync, snapshots, or predictions.
     console.error("Team logo backfill failed; the next cycle can retry.", {
@@ -489,6 +493,8 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     tomorrow,
     footballDataRequests: 1,
     sportApiRequests,
+    sportApiLogoRequests,
+    sportApiTotalRequests: sportApiRequests + sportApiLogoRequests,
     rawReceived: primaryResult.rawFixtureCount ?? primaryFixtures.length,
     normalized: primaryFixtures.length,
     rejected: primaryResult.rejectedFixtureCount ?? 0,
