@@ -3,5 +3,29 @@ import { readFileSync } from "node:fs";
 const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
 const match = source.match(/<script>([\s\S]*?)<\/script>/);
 if (!match) throw new Error("Could not find the inline page script in src/index.ts");
+
+// Parse the exact JavaScript delivered to browsers.
 new Function(match[1]);
-console.log("Inline page JavaScript syntax: OK");
+
+// Guard the two production-critical behaviors against accidental regressions.
+const logoRouteStart = source.indexOf('const teamLogoMatch = url.pathname.match');
+const apiFallbackStart = source.indexOf('if (url.pathname.startsWith("/api/"))', logoRouteStart);
+if (logoRouteStart < 0 || apiFallbackStart < 0) {
+  throw new Error("Could not locate the public team-logo route.");
+}
+const logoRoute = source.slice(logoRouteStart, apiFallbackStart);
+if (/sportapi\.ai|X-Api-Key|SPORTAPI_API_KEY/.test(logoRoute)) {
+  throw new Error("Public team-logo requests must never call SportAPI.");
+}
+if (!source.includes("await cache.match(cacheKey)") ||
+    !source.includes("await cache.put(cacheKey, response.clone())")) {
+  throw new Error("Public match responses must use the shared edge cache.");
+}
+if (/detail:\s*detail\.slice/.test(source)) {
+  throw new Error("Database response details must not be exposed to public clients.");
+}
+if (!match[1].includes("this.parentElement.classList.add(&quot;is-fallback&quot;)")) {
+  throw new Error("The team-crest initials fallback is missing.");
+}
+
+console.log("Page JavaScript syntax and public-route safeguards: OK");
