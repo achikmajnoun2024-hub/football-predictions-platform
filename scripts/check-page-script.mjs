@@ -22,7 +22,7 @@ if (/sportapi\.ai|X-Api-Key|SPORTAPI_API_KEY/.test(logoRoute)) {
 const wranglerConfig = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
 if (!wranglerConfig.includes("[cache]") ||
     !wranglerConfig.includes("enabled = true") ||
-    !source.includes('"cache-control": "public, max-age=15, s-maxage=30"')) {
+    !source.includes('"cache-control": "public, max-age=15, s-maxage=30, stale-while-revalidate=30"')) {
   throw new Error("Public Worker caching must be enabled and the match response must be cacheable.");
 }
 if (source.includes("caches.default") || source.includes("edgeCache")) {
@@ -35,10 +35,12 @@ if (!match[1].includes("this.parentElement.classList.add(&quot;is-fallback&quot;
   throw new Error("The team-crest initials fallback is missing.");
 }
 
-const publicMatchQuery = source.slice(
-  source.indexOf('endpoint.searchParams.set(\n    "select"'),
-  source.indexOf('const upstream = await fetch(endpoint.toString()')
-);
+const publicSelectStart = source.indexOf('endpoint.searchParams.set(\n    "select"');
+const publicSelectEnd = source.indexOf('endpoint.searchParams.set("and"', publicSelectStart);
+if (publicSelectStart < 0 || publicSelectEnd < 0) {
+  throw new Error("Could not locate the public match query.");
+}
+const publicMatchQuery = source.slice(publicSelectStart, publicSelectEnd);
 if (!publicMatchQuery.includes("predictions:predictions(") ||
     publicMatchQuery.includes("experimental_predictions")) {
   throw new Error("The public API must not expose private experimental predictions.");
