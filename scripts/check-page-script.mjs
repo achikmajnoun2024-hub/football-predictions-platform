@@ -39,8 +39,10 @@ if (!publicMatchQuery.includes("predictions:predictions(") ||
   throw new Error("The public API must not expose private experimental predictions.");
 }
 
-if (!syncSource.includes("...(team.crest_url ? { crest_url: team.crest_url } : {})")) {
-  throw new Error("Fixture sync must not overwrite stored crests with missing provider values.");
+if (!syncSource.includes("const teamsWithoutCrest = teamRows") ||
+    !syncSource.includes('await upsert(env, "teams", teamsWithoutCrest)') ||
+    !syncSource.includes('await upsert(env, "teams", teamsWithCrest)')) {
+  throw new Error("Team upserts must preserve stored crests when provider values are missing.");
 }
 if (!providerSource.includes('status === "CANCELED"')) {
   throw new Error("football-data canceled status must be normalized.");
