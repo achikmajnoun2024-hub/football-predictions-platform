@@ -50,6 +50,9 @@ if (!syncSource.includes("const teamsWithoutCrest = teamRows") ||
 if (!providerSource.includes('status === "CANCELED"')) {
   throw new Error("football-data canceled status must be normalized.");
 }
+if (syncSource.includes("backfillOneTeamLogo") || syncSource.includes("team_logo_backfill")) {
+  throw new Error("Nonessential logo backfill must stay disabled to protect SportAPI quota.");
+}
 
 const crestRenderer = source.slice(
   source.indexOf("function crest("),
