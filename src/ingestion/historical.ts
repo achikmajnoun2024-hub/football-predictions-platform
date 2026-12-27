@@ -121,7 +121,7 @@ export async function backfillHistoricalSeason(
     Number.isInteger(m.homeTeam?.id) && Number.isInteger(m.awayTeam?.id) &&
     m.homeTeam?.name && m.awayTeam?.name && m.utcDate &&
     Number.isFinite(Date.parse(m.utcDate)) &&
-    m.status === "FINISHED" &&
+    ["FINISHED", "AWARDED"].includes(m.status ?? "") &&
     Number.isInteger(m.score?.fullTime?.home) &&
     Number.isInteger(m.score?.fullTime?.away) &&
     m.homeTeam.id !== m.awayTeam.id
