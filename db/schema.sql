@@ -44,6 +44,8 @@ create table if not exists public.matches (
 );
 create index if not exists matches_kickoff_idx on public.matches(kickoff_at);
 create index if not exists matches_competition_idx on public.matches(competition_id);
+create index if not exists matches_finished_competition_kickoff_idx
+  on public.matches(competition_id, kickoff_at) where status = 'finished';
 create index if not exists matches_home_team_id_idx on public.matches(home_team_id);
 create index if not exists matches_away_team_id_idx on public.matches(away_team_id);
 
