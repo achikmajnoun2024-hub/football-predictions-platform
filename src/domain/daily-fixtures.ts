@@ -11,10 +11,3 @@ export function algeriaDateKey(instant: Date = new Date()): string {
   const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
-
-/** Keeps every fixture whose kickoff falls on today's Algeria calendar date. */
-export function isAlgeriaToday(kickoffAt: string, now: Date = new Date()): boolean {
-  const kickoff = new Date(kickoffAt);
-  if (!Number.isFinite(kickoff.getTime())) return false;
-  return algeriaDateKey(kickoff) === algeriaDateKey(now);
-}
