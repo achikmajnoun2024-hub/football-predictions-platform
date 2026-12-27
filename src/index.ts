@@ -305,7 +305,7 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   }), {
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "cache-control": "public, max-age=15, s-maxage=30, stale-while-revalidate=60",
+      "cache-control": "public, max-age=15, s-maxage=30",
       "x-content-type-options": "nosniff"
     }
   });
