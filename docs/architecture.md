@@ -11,7 +11,7 @@
 - Cloudflare Worker is the single public API boundary.
 - Provider credentials stay in Worker secrets and are never sent to browsers.
 - Visitors read shared Supabase data; browser traffic never calls football-data.org or SportAPI.ai.
-- The public matches endpoint uses the Worker Cache API with a date-scoped key, a short browser TTL, and a short shared-cache TTL to reduce repeated Supabase reads.
+- Native Cloudflare Workers Caching is enabled in Wrangler, placing a tiered cache in front of the Worker. The public matches endpoint is cached for 15 seconds in browsers and 30 seconds at the shared edge to reduce repeated Supabase reads.
 - Public match responses read only the published `predictions` table. The private `experimental_predictions` table is never exposed through the public API.
 - Missing team crests use the UI's initials fallback. Public logo requests serve only a stored R2 object and never trigger SportAPI requests.
 
