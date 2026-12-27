@@ -50,6 +50,24 @@ async function upsert(env: SyncEnv, table: string, rows: unknown[]): Promise<voi
   }
 }
 
+async function insertMissing(env: SyncEnv, table: string, rows: unknown[]): Promise<void> {
+  if (!rows.length) return;
+  const response = await supabaseFetch(env, `${table}?on_conflict=id`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      // Insert only. Merge-upserting a row without crest_url can clear a
+      // previously stored crest when PostgREST fills omitted columns.
+      Prefer: "resolution=ignore-duplicates,return=minimal"
+    },
+    body: JSON.stringify(rows)
+  });
+  if (!response.ok) {
+    const detail = await response.text();
+    throw new Error(`Supabase insert ${table} failed (${response.status}): ${detail.slice(0, 300)}`);
+  }
+}
+
 async function sha256(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -296,8 +314,8 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     }
   }
   const teamRows = [...teamMap.values()];
-  // Keep each PostgREST payload's columns uniform. Rows without a crest omit
-  // the crest column entirely, so merge-duplicates preserves a saved URL.
+  // Rows without a crest are insert-only. PostgREST merge-duplicates may
+  // replace omitted columns with null, which would erase an existing crest.
   const teamsWithoutCrest = teamRows
     .filter((team) => !team.crest_url)
     .map((team) => ({ id: team.id, name: team.name, country: null }));
@@ -324,7 +342,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
 
   // Stable order: parent rows first, then matches, then immutable source snapshots.
   await upsert(env, "competitions", competitions);
-  await upsert(env, "teams", teamsWithoutCrest);
+  await insertMissing(env, "teams", teamsWithoutCrest);
   await upsert(env, "teams", teamsWithCrest);
   await upsert(env, "matches", matches);
 
