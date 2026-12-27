@@ -402,14 +402,20 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
       });
     }
   }
-  const teams = [...teamMap.values()].map((team) => ({
-    id: team.id,
-    name: team.name,
-    country: null,
-    // Omit crest_url when the provider has no value so an upsert cannot erase
-    // a previously stored crest for a team seen in an earlier sync.
-    ...(team.crest_url ? { crest_url: team.crest_url } : {})
-  }));
+  const teamRows = [...teamMap.values()];
+  // Keep each PostgREST payload's columns uniform. Rows without a crest omit
+  // the crest column entirely, so merge-duplicates preserves a saved URL.
+  const teamsWithoutCrest = teamRows
+    .filter((team) => !team.crest_url)
+    .map((team) => ({ id: team.id, name: team.name, country: null }));
+  const teamsWithCrest = teamRows
+    .filter((team) => Boolean(team.crest_url))
+    .map((team) => ({
+      id: team.id,
+      name: team.name,
+      country: null,
+      crest_url: team.crest_url!
+    }));
 
   const matches = allFixtures.map((fixture) => ({
     id: `${fixture.provider}:${fixture.providerMatchId}`,
@@ -425,7 +431,8 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
 
   // Stable order: parent rows first, then matches, then immutable source snapshots.
   await upsert(env, "competitions", competitions);
-  await upsert(env, "teams", teams);
+  await upsert(env, "teams", teamsWithoutCrest);
+  await upsert(env, "teams", teamsWithCrest);
   await upsert(env, "matches", matches);
 
   let teamLogoBackfill: TeamLogoBackfillResult = { checked: false, found: false };
