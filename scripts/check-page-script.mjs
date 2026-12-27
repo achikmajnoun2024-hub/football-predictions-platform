@@ -20,8 +20,7 @@ if (/sportapi\.ai|X-Api-Key|SPORTAPI_API_KEY/.test(logoRoute)) {
   throw new Error("Public team-logo requests must never call SportAPI.");
 }
 const wranglerConfig = readFileSync(new URL("../wrangler.toml", import.meta.url), "utf8");
-if (!wranglerConfig.includes("[cache]") ||
-    !wranglerConfig.includes("enabled = true") ||
+if (!/\[cache\]\s*enabled\s*=\s*true/.test(wranglerConfig) ||
     !/"cache-control": "public, max-age=15, s-maxage=30(?:, stale-while-revalidate=\d+)?"/.test(source)) {
   throw new Error("Public Worker caching must be enabled and the match response must be cacheable.");
 }
