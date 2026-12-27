@@ -240,7 +240,7 @@ function algeriaDayRange(now = new Date()): { start: string; end: string } {
   };
 }
 
-async function getTodaysMatches(env: Env): Promise<Response> {
+async function getTodaysMatches(env: Env, ctx: ExecutionContext): Promise<Response> {
   const now = new Date();
   const today = algeriaDateKey(now);
   const tomorrow = addCalendarDays(today, 1);
@@ -310,12 +310,11 @@ async function getTodaysMatches(env: Env): Promise<Response> {
     }
   });
 
-  // Cache API is an optimization only: a cache outage must not break the page.
-  try {
-    await cache.put(cacheKey, response.clone());
-  } catch (error) {
+  // Populate the cache after sending the fresh response so cache writes do
+  // not add latency to visitors. A cache outage never breaks the page.
+  ctx.waitUntil(cache.put(cacheKey, response.clone()).catch((error) => {
     console.warn("Public match cache write failed; returning fresh data.", error);
-  }
+  }));
   return response;
 }
 
@@ -335,7 +334,7 @@ export default {
       });
     }));
   },
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/api/health") {
       return new Response(JSON.stringify({
@@ -379,7 +378,7 @@ export default {
       }
     }
     if (url.pathname === "/api/matches/today" && request.method === "GET") {
-      return getTodaysMatches(env);
+      return getTodaysMatches(env, ctx);
     }
     const teamLogoMatch = url.pathname.match(/^\/api\/team-logo\/(\d+)$/);
     if (teamLogoMatch && request.method === "GET") {
