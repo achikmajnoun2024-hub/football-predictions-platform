@@ -20,7 +20,7 @@
 - Each cycle makes one football-data.org fixture request and, when configured, up to three SportAPI fixture-list requests.
 - Team-profile, H2H, events, lineups and per-match statistics requests are disabled; missing logos use the initials fallback.
 - Upstream SportAPI fixture-list failures are isolated; football-data.org remains the canonical source.
-- Canonical competitions, teams and matches are upserted before source snapshots are written. Team rows are split into two uniform payloads so a missing provider crest cannot overwrite a previously stored crest.
+- Canonical competitions, teams and matches are upserted before source snapshots are written. Teams without a provider crest are inserted only when missing; merge-upserting them could clear a crest already stored for that team.
 - Snapshot SHA-256 hashes prevent unchanged provider payloads from being inserted repeatedly.
 
 ## Provider relationship
