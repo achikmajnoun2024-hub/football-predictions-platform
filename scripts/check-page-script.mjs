@@ -20,7 +20,7 @@ if (/sportapi\.ai|X-Api-Key|SPORTAPI_API_KEY/.test(logoRoute)) {
   throw new Error("Public team-logo requests must never call SportAPI.");
 }
 if (!source.includes("await cache.match(cacheKey)") ||
-    !source.includes("await cache.put(cacheKey, response.clone())")) {
+    !source.includes("ctx.waitUntil(cache.put(cacheKey, response.clone())")) {
   throw new Error("Public match responses must use the shared edge cache.");
 }
 if (/detail:\s*detail\.slice/.test(source)) {
