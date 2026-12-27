@@ -27,7 +27,7 @@ create index if not exists experimental_predictions_outcome_idx
   on public.experimental_predictions(outcome, issued_at desc);
 
 alter table public.experimental_predictions enable row level security;
-revoke all on table public.experimental_predictions from anon, authenticated;
+revoke all on table public.experimental_predictions from public, anon, authenticated;
 grant all on table public.experimental_predictions to service_role;
 
 create or replace function public.settle_experimental_predictions()
