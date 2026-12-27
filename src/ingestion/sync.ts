@@ -241,10 +241,9 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   const primaryResult = await fetchFootballDataFixturesForDates(targetDates, env.FOOTBALL_DATA_API_KEY);
   const primaryFixtures = primaryResult.fixtures;
 
-  // SportAPI fixture-list calls are bounded to three calendar dates per cycle.
-  // A separate logo enrichment step below can add at most one team-profile call.
-  // At a 30-minute cron the combined SportAPI ceiling is 192 requests/day while
-  // logo backfill is active; no per-match H2H/events/lineup/statistics fan-out occurs.
+  // SportAPI is used only for three bounded fixture-list dates per cycle.
+  // Team-profile and per-match detail requests are disabled, capping this at
+  // 144 SportAPI requests/day with the current 30-minute schedule.
   let sportApiFixtures: ProviderFixture[] = [];
   let sportApiRequests = 0;
   if (env.SPORTAPI_API_KEY) {
