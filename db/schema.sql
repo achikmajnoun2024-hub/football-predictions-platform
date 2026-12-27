@@ -130,7 +130,7 @@ returns integer
 language plpgsql
 security definer
 set search_path = public
-as $
+as $$
 declare updated_count integer;
 begin
   update public.experimental_predictions as p
@@ -174,7 +174,7 @@ begin
   get diagnostics updated_count = row_count;
   return updated_count;
 end;
-$;
+$$;
 revoke all on function public.settle_experimental_predictions() from public, anon, authenticated;
 grant execute on function public.settle_experimental_predictions() to service_role;
 
