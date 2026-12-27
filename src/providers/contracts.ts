@@ -11,7 +11,7 @@ export interface ProviderFixture {
   awayTeamName: string;
   awayTeamCrest?: string;
   kickoffAt: string;
-  status: "scheduled" | "live" | "finished" | "postponed" | "cancelled" | "unknown";
+  status: "scheduled" | "live" | "finished" | "postponed" | "suspended" | "cancelled" | "unknown";
   homeScore?: number;
   awayScore?: number;
   updatedAt?: string;
