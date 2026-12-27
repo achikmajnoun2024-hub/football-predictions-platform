@@ -267,7 +267,7 @@ async function getTodaysMatches(env: Env): Promise<Response> {
   const endpoint = new URL("/rest/v1/matches", env.SUPABASE_URL);
   endpoint.searchParams.set(
     "select",
-    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(id,name,crest_url),away_team:teams!matches_away_team_id_fkey(id,name,crest_url),predictions:experimental_predictions(market,selection,probability,confidence,issued_at,model_version,outcome)"
+    "id,kickoff_at,status,home_score,away_score,competition:competitions(name,country),home_team:teams!matches_home_team_id_fkey(id,name,crest_url),away_team:teams!matches_away_team_id_fkey(id,name,crest_url),predictions:predictions(market,selection,probability,confidence,issued_at,model_version,outcome)"
   );
   endpoint.searchParams.set("and", `(kickoff_at.gte.${start},kickoff_at.lt.${end})`);
   endpoint.searchParams.set("order", "kickoff_at.asc");
