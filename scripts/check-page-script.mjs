@@ -52,6 +52,12 @@ if (!syncSource.includes("const teamsWithoutCrest = teamRows") ||
     !syncSource.includes('await upsert(env, "teams", teamsWithCrest)')) {
   throw new Error("Team sync must never clear a previously stored crest.");
 }
+
+if (!syncSource.includes('await insertMissing(env, "competitions", competitions)') ||
+    syncSource.includes("tier: 3,") ||
+    syncSource.includes("active: true")) {
+  throw new Error("Fixture sync must preserve curated competition tier and active settings.");
+}
 const historicalSource = readFileSync(
   new URL("../src/ingestion/historical.ts", import.meta.url),
   "utf8"
