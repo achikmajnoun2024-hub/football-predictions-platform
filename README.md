@@ -20,6 +20,8 @@ Requirements: Node.js 20+.
 
 ```bash
 npm install
+npm run check:page
+npm run check:model
 npm run typecheck
 npm run dev
 ```
