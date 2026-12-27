@@ -15,8 +15,28 @@ create table if not exists public.teams (
   id text primary key,
   name text not null,
   country text,
+  crest_url text,
   created_at timestamptz not null default now()
 );
+
+create table if not exists public.team_logo_backfill (
+  team_id text primary key references public.teams(id),
+  status text not null check (status in ('found', 'no_logo')),
+  logo_file text,
+  checked_at timestamptz not null default now()
+);
+alter table public.team_logo_backfill enable row level security;
+revoke all on table public.team_logo_backfill from public, anon, authenticated;
+grant all on table public.team_logo_backfill to service_role;
+
+create table if not exists public.provider_sync_state (
+  id text primary key,
+  synced_at timestamptz not null,
+  details jsonb not null default '{}'::jsonb
+);
+alter table public.provider_sync_state enable row level security;
+revoke all on table public.provider_sync_state from public, anon, authenticated;
+grant all on table public.provider_sync_state to service_role;
 
 create table if not exists public.matches (
   id text primary key,
@@ -97,8 +117,10 @@ create table if not exists public.experimental_predictions (
 );
 create index if not exists experimental_predictions_issued_idx on public.experimental_predictions(issued_at desc);
 create index if not exists experimental_predictions_outcome_idx on public.experimental_predictions(outcome, issued_at desc);
+create index if not exists experimental_predictions_source_snapshot_id_idx
+  on public.experimental_predictions(source_snapshot_id);
 alter table public.experimental_predictions enable row level security;
-revoke all on table public.experimental_predictions from anon, authenticated;
+revoke all on table public.experimental_predictions from public, anon, authenticated;
 grant all on table public.experimental_predictions to service_role;
 
 
@@ -167,7 +189,11 @@ alter table public.predictions enable row level security;
 revoke all on table
   public.competitions, public.teams, public.matches,
   public.data_snapshots, public.predictions
-from anon, authenticated;
+from public, anon, authenticated;
+grant all on table
+  public.competitions, public.teams, public.matches,
+  public.data_snapshots, public.predictions
+to service_role;
 
 grant select on table
   public.competitions, public.teams, public.matches, public.predictions
