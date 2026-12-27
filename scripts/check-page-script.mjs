@@ -86,9 +86,10 @@ const experimentSource = readFileSync(
   "utf8"
 );
 const noPendingFixturesCheck = experimentSource.indexOf("if (!pendingFixtures.length) continue;");
+const snapshotLookup = experimentSource.indexOf("const snapshots = await readRows");
 const historyRead = experimentSource.indexOf("const history = await readHistory");
-if (noPendingFixturesCheck < 0 || historyRead < noPendingFixturesCheck) {
-  throw new Error("Historical data must only be read when new experiment fixtures need predictions.");
+if (noPendingFixturesCheck < 0 || snapshotLookup < noPendingFixturesCheck || historyRead < snapshotLookup) {
+  throw new Error("Historical data must only be read after pending fixtures have source snapshots.");
 }
 
 console.log("Page JavaScript syntax and public-route safeguards: OK");
