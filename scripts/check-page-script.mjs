@@ -52,6 +52,14 @@ if (!syncSource.includes("const teamsWithoutCrest = teamRows") ||
     !syncSource.includes('await upsert(env, "teams", teamsWithCrest)')) {
   throw new Error("Team sync must never clear a previously stored crest.");
 }
+const historicalSource = readFileSync(
+  new URL("../src/ingestion/historical.ts", import.meta.url),
+  "utf8"
+);
+if (!historicalSource.includes('await upsertRows(env, "teams", teams, "ignore-duplicates")')) {
+  throw new Error("Historical imports must not overwrite existing team crest URLs.");
+}
+
 if (!providerSource.includes('status === "CANCELED"')) {
   throw new Error("football-data canceled status must be normalized.");
 }
