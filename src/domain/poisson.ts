@@ -71,10 +71,6 @@ interface WeightedStats {
   awayConceded: number;
 }
 
-interface Rate {
-  value: number;
-  weight: number;
-}
 
 const DEFAULTS: Required<PredictionOptions> = {
   minCompetitionMatches: 80,
