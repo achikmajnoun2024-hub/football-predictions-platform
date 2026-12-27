@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
+const syncSource = readFileSync(new URL("../src/ingestion/sync.ts", import.meta.url), "utf8");
+const providerSource = readFileSync(new URL("../src/providers/football-data.ts", import.meta.url), "utf8");
 const match = source.match(/<script>([\s\S]*?)<\/script>/);
 if (!match) throw new Error("Could not find the inline page script in src/index.ts");
 
@@ -35,6 +37,13 @@ const publicMatchQuery = source.slice(
 if (!publicMatchQuery.includes("predictions:predictions(") ||
     publicMatchQuery.includes("experimental_predictions")) {
   throw new Error("The public API must not expose private experimental predictions.");
+}
+
+if (!syncSource.includes("...(team.crest_url ? { crest_url: team.crest_url } : {})")) {
+  throw new Error("Fixture sync must not overwrite stored crests with missing provider values.");
+}
+if (!providerSource.includes('status === "CANCELED"')) {
+  throw new Error("football-data canceled status must be normalized.");
 }
 
 console.log("Page JavaScript syntax and public-route safeguards: OK");
