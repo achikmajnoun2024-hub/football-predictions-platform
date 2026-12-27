@@ -278,9 +278,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
     return [id, {
       id,
       name: fixture.competitionName,
-      country: fixture.country ?? null,
-      tier: 3,
-      active: true
+      country: fixture.country ?? null
     }];
   })).values()];
 
@@ -341,7 +339,7 @@ export async function syncTodaysFixtures(env: SyncEnv): Promise<{
   }));
 
   // Stable order: parent rows first, then matches, then immutable source snapshots.
-  await upsert(env, "competitions", competitions);
+  await insertMissing(env, "competitions", competitions);
   await insertMissing(env, "teams", teamsWithoutCrest);
   await upsert(env, "teams", teamsWithCrest);
   await upsert(env, "matches", matches);
