@@ -25,6 +25,9 @@ if (!wranglerConfig.includes("[cache]") ||
     !source.includes('"cache-control": "public, max-age=15, s-maxage=30"')) {
   throw new Error("Public Worker caching must be enabled and the match response must be cacheable.");
 }
+if (source.includes("caches.default") || source.includes("edgeCache")) {
+  throw new Error("Use native tiered Worker caching; do not add a duplicate local Cache API layer.");
+}
 if (/detail:\s*detail\.slice/.test(source)) {
   throw new Error("Database response details must not be exposed to public clients.");
 }
